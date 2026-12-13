@@ -1,0 +1,32 @@
+# Private: stays on the PC
+docs/superpowers/
+docs/results/
+*.room
+*.worldmap
+.env
+
+# Build output
+build/
+*.ipa
+*.tar.gz
+
+# Tools
+.remember/
+.claude/
+.superpowers/
+
+# Unity
+Library/
+Temp/
+Logs/
+UserSettings/
+obj/
+*.csproj
+*.sln
+*.slnx
+.vs/
+.vscode/
+
+# XcodeGen output
+install-test/Generated/
+install-test/*.xcodeproj/

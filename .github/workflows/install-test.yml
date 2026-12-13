@@ -1,0 +1,40 @@
+name: Install test
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: install-test
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - name: Make the Xcode project
+        run: |
+          brew install xcodegen
+          xcodegen generate
+      - name: Build without signing
+        run: |
+          set -o pipefail
+          xcodebuild -project InstallTest.xcodeproj -scheme InstallTest -configuration Release \
+            -sdk iphoneos -derivedDataPath dd BUILD_SHA="${GITHUB_SHA::7}" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build | tail -40
+      - name: Package and check
+        run: |
+          mkdir Payload
+          cp -R dd/Build/Products/Release-iphoneos/InstallTest.app Payload/
+          plist=Payload/InstallTest.app/Info.plist
+          test "$(plutil -extract CFBundleIdentifier raw "$plist")" = com.creaturehunt.installtest
+          test "$(plutil -extract BuildSha raw "$plist")" = "${GITHUB_SHA::7}"
+          test -x Payload/InstallTest.app/InstallTest
+          zip -qry InstallTest.ipa Payload
+          ls -lh InstallTest.ipa
+      - uses: actions/upload-artifact@v4
+        with:
+          name: InstallTest-ipa
+          path: install-test/InstallTest.ipa
+          if-no-files-found: error
