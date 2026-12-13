@@ -11,10 +11,11 @@ its exact Windows wording. If something looks different, stop and send a photo.
 Sideloadly needs an Apple account password, so use a new account made only for this. Never use your
 main one.
 
-1. On your PC, open **account.apple.com**.
+1. On your PC or in your phone's web browser, type **account.apple.com** into the address bar. Check
+   that it says exactly that before you enter anything.
 2. Click **Create Your Apple Account**.
-3. Use an email address that is not already an Apple account. With Gmail, adding `+ipad` before the
-   `@` usually counts as a new address, and the mail still reaches you.
+3. Use an email address that has never been used with Apple. The simplest is a new free Gmail address
+   made just for this. Adding `+ipad` to an existing Gmail address was tried and Apple refused it.
 4. Use your own adult birthday and a phone number you can always reach.
 5. Choose a new password that you do not use anywhere else.
 6. Enter the codes Apple sends you.
