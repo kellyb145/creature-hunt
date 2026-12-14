@@ -96,8 +96,8 @@ then shows only podcasts and audiobooks. Apple's free **Apple Devices** app from
 the setting instead: plug in the iPad, click its name, click **General**, tick **Show this iPad when on
 Wi-Fi**, and click **Apply**.
 
-Installing Apple Devices replaced the part of iTunes that Sideloadly talks to. Sideloadly could still read
-both iPads by cable afterwards. To go back, uninstall Apple Devices, run the iTunes installer again and
+Apple Devices asks to remove an older Apple program. That is the part of iTunes that Sideloadly talks to.
+After saying yes, installing by cable still worked, but the iPads did not show up over Wi-Fi. To go back, uninstall Apple Devices, run the iTunes installer again and
 choose **Repair**, then restart the PC.
 
 ## What to tell Claude
