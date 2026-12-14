@@ -11,15 +11,19 @@ its exact Windows wording. If something looks different, stop and send a photo.
 Sideloadly needs an Apple account password, so use a new account made only for this. Never use your
 main one.
 
-1. On your PC or in your phone's web browser, type **account.apple.com** into the address bar. Check
-   that it says exactly that before you enter anything.
-2. Click **Create Your Apple Account**.
-3. Use an email address that has never been used with Apple. The simplest is a new free Gmail address
+Make it in the **Apple Music** app on the PC. The account.apple.com website kept refusing to send the
+phone code, and this way worked.
+
+1. Get an email address that has never been used with Apple. The simplest is a new free Gmail address
    made just for this. Adding `+ipad` to an existing Gmail address was tried and Apple refused it.
-4. Use your own adult birthday and a phone number you can always reach.
-5. Choose a new password that you do not use anywhere else.
-6. Enter the codes Apple sends you.
-7. Do **not** add a payment card, and do **not** sign in to this account on the iPads.
+2. Open **Apple Music**. If it is signed in as you, sign out there first.
+3. Click **Sign In** at the bottom of the left side, then **Sign In** again.
+4. Click **Create New Apple Account**.
+5. Enter the new email address, a new password that you do not use anywhere else, and your country.
+   If it asks for a birthday, use your own adult one.
+6. For payment, choose **None**.
+7. Open the email Apple sends to the new address and verify it.
+8. Do **not** sign in to this account on the iPads.
 
 ## Part B: set up the PC
 
