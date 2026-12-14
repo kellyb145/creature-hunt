@@ -41,6 +41,16 @@ namespace CreatureHunt.Tests
             Assert.AreEqual(Verdict.Fail, log.SameSpot());
         }
 
+        [TestCase(float.NaN)]
+        [TestCase(float.PositiveInfinity)]
+        public void SameSpot_never_passes_on_a_reading_that_is_not_a_distance(float meters)
+        {
+            var log = new TestLog();
+            log.AddOffset("first", 310, 0.10f);
+            log.AddOffset("second", 310, meters);
+            Assert.AreEqual(Verdict.Fail, log.SameSpot());
+        }
+
         [Test]
         public void Reopen_passes_with_four_of_the_last_five_within_30_seconds()
         {

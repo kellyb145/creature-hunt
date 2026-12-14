@@ -102,7 +102,8 @@ namespace CreatureHunt.Core
         /// <summary>Fail on any reading over 30 cm; Pass once two different devices each have a reading at five minutes or later.</summary>
         public Verdict SameSpot()
         {
-            if (offsets.Any(offset => offset.Meters > MaxOffsetMeters))
+            // Written as "not within" so that a broken reading (not a number) fails instead of slipping through.
+            if (offsets.Any(offset => !(offset.Meters <= MaxOffsetMeters)))
                 return Verdict.Fail;
 
             int devicesAtFiveMinutes = offsets

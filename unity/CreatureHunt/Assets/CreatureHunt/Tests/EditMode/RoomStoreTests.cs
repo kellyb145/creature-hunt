@@ -284,6 +284,24 @@ namespace CreatureHunt.Tests
             Assert.AreEqual(id, loaded.Id);
         }
 
+        [TestCase(long.MinValue)]
+        [TestCase(long.MaxValue)]
+        [TestCase(1L)]
+        public void An_impossible_time_offset_inside_a_room_is_Damaged_not_a_crash(long offsetTicks)
+        {
+            string id = NewId();
+            store.Save(NewRoom(id, 1), NewMap(8, 0));
+            byte[] bytes = File.ReadAllBytes(RoomPath(id));
+            // Magic, format, then two length-prefixed texts (the id and "26.1"), then the saved time.
+            int offsetAt = 4 + 4 + 4 + id.Length + 4 + "26.1".Length + 8;
+            Array.Copy(BitConverter.GetBytes(offsetTicks), 0, bytes, offsetAt, 8);
+            int bodyLength = bytes.Length - 32;
+            Array.Copy(SHA256.Create().ComputeHash(bytes, 0, bodyLength), 0, bytes, bodyLength, 32);
+            File.WriteAllBytes(RoomPath(id), bytes);
+
+            Assert.AreEqual(RoomLoadError.Damaged, store.Load(id, out _, out _, out _));
+        }
+
         [Test]
         public void A_huge_length_inside_a_room_is_refused_without_allocating_it()
         {

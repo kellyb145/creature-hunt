@@ -29,6 +29,7 @@ namespace CreatureHunt.Core
         const string PreviousSuffix = ".room.bak";
         const int FormatNumber = 1;
         static readonly byte[] Magic = Encoding.ASCII.GetBytes("CHRM");
+        static readonly TimeSpan MaxOffset = TimeSpan.FromHours(14);
 
         readonly string folder;
 
@@ -225,14 +226,14 @@ namespace CreatureHunt.Core
                 return false;
             if (utcTicks < DateTime.MinValue.Ticks || utcTicks > DateTime.MaxValue.Ticks)
                 return false;
-            if (Math.Abs(offsetTicks) > TimeSpan.FromHours(14).Ticks)
+            if (offsetTicks < -MaxOffset.Ticks || offsetTicks > MaxOffset.Ticks)
                 return false;
 
             try
             {
                 room.SavedUtc = new DateTimeOffset(new DateTime(utcTicks, DateTimeKind.Utc)).ToOffset(new TimeSpan(offsetTicks));
             }
-            catch (ArgumentOutOfRangeException)
+            catch (ArgumentException)
             {
                 // An offset that is not a whole number of minutes, or that pushes the local time out of range, is not a date we wrote.
                 return false;
