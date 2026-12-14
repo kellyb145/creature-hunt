@@ -39,7 +39,9 @@ phone code, and this way worked.
 7. Run the iTunes installer and click through it.
 8. Run the iCloud installer and click through it. You do not need to sign in.
 9. Restart the PC.
-10. Run the Sideloadly installer.
+10. Run the Sideloadly installer. Sideloadly does not sign its installer, so Windows may say it does
+    not recognise the app. Once Claude has checked the file, click **More info**, then **Run anyway**.
+    If Norton blocks it, stop and tell Claude. Do not turn Norton off.
 
 ## Part C: the first iPad
 
