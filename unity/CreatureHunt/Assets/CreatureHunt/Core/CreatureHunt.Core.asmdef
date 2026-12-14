@@ -1,0 +1,6 @@
+{
+    "name": "CreatureHunt.Core",
+    "rootNamespace": "CreatureHunt.Core",
+    "noEngineReferences": true,
+    "autoReferenced": false
+}
