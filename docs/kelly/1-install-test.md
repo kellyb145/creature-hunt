@@ -89,9 +89,16 @@ Free installs stop opening after 7 days unless they are renewed.
 4. Once a week, plug each iPad into the PC with the PC on, and unlock it. Leave it for a few minutes.
    Sideloadly runs in the background and renews apps that are close to expiring.
 
-Renewing over Wi-Fi instead of a cable needs one more setting. It is not in iTunes while Apple Music is
-installed on the PC, because iTunes then shows only podcasts and audiobooks. Leave this until the game
-is finished, since each new version goes on by cable anyway.
+### Optional: renew over Wi-Fi
+
+This is still being tested. iTunes cannot do it while Apple Music is installed on the PC, because iTunes
+then shows only podcasts and audiobooks. Apple's free **Apple Devices** app from the Microsoft Store has
+the setting instead: plug in the iPad, click its name, click **General**, tick **Show this iPad when on
+Wi-Fi**, and click **Apply**.
+
+Installing Apple Devices replaced the part of iTunes that Sideloadly talks to. Sideloadly could still read
+both iPads by cable afterwards. To go back, uninstall Apple Devices, run the iTunes installer again and
+choose **Repair**, then restart the PC.
 
 ## What to tell Claude
 
