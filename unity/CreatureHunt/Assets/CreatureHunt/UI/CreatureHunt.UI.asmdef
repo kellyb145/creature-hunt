@@ -1,0 +1,6 @@
+{
+    "name": "CreatureHunt.UI",
+    "rootNamespace": "CreatureHunt.UI",
+    "references": ["UnityEngine.UI"],
+    "autoReferenced": true
+}

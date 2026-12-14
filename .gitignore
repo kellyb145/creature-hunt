@@ -30,3 +30,12 @@ obj/
 # XcodeGen output
 install-test/Generated/
 install-test/*.xcodeproj/
+
+# Made by code on every build, with that build's commit ID inside
+unity/CreatureHunt/Assets/CreatureHunt/Scenes/
+unity/CreatureHunt/Assets/CreatureHunt/Scenes.meta
+
+# Written by Unity for this PC only
+unity/CreatureHunt/ProjectSettings/PackageManager.policy
+unity/CreatureHunt/Assets/XR/UserSimulationSettings/
+unity/CreatureHunt/Assets/XR/UserSimulationSettings.meta

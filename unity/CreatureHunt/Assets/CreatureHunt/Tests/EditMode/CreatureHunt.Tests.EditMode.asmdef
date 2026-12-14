@@ -1,0 +1,10 @@
+{
+    "name": "CreatureHunt.Tests.EditMode",
+    "rootNamespace": "CreatureHunt.Tests",
+    "references": ["CreatureHunt.Editor", "UnityEngine.TestRunner", "UnityEditor.TestRunner"],
+    "includePlatforms": ["Editor"],
+    "overrideReferences": true,
+    "precompiledReferences": ["nunit.framework.dll", "UnityEditor.iOS.Extensions.Xcode.dll"],
+    "autoReferenced": false,
+    "defineConstraints": ["UNITY_INCLUDE_TESTS"]
+}

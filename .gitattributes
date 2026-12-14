@@ -1,0 +1,12 @@
+* text=auto
+*.sh text eol=lf
+*.yml text eol=lf
+*.cs text eol=lf
+*.asmdef text eol=lf
+*.md text eol=lf
+*.meta text eol=lf
+*.unity text eol=lf
+*.asset text eol=lf
+*.ipa binary
+# Copied code stays byte for byte as Unity published it.
+unity/CreatureHunt/Assets/ThirdParty/** -text

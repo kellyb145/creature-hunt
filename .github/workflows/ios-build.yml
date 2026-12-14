@@ -1,0 +1,71 @@
+name: iPad build
+run-name: iPad build ${{ inputs.tag }}
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Draft release holding ios-export.tar.gz, named build-<commit>
+        required: true
+        type: string
+# "write" is the lowest level that can read a draft release. Nothing here changes the repository.
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 60
+    env:
+      TAG: ${{ inputs.tag }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Get the Xcode project made on the PC
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [[ "$TAG" =~ ^build-[0-9a-f]{7}$ ]] || { echo "Bad tag: $TAG"; exit 1; }
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern ios-export.tar.gz
+          tar -xzf ios-export.tar.gz
+          rm ios-export.tar.gz
+      - name: Make Unity's tools runnable again
+        run: |
+          # Windows does not store the "can be run" setting that a Mac needs.
+          cd ios
+          find . -type f \( -name '*.sh' -o -name 'usymtool*' \) -exec chmod +x {} +
+          find Il2CppOutputProject/IL2CPP/build -type f -exec chmod +x {} +
+      - name: Build without signing
+        run: |
+          set -o pipefail
+          xcodebuild -version
+          xcodebuild -project ios/Unity-iPhone.xcodeproj -scheme Unity-iPhone -configuration Release \
+            -sdk iphoneos -derivedDataPath dd \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build > xcodebuild.log 2>&1 \
+            || { grep -nE 'error:|fatal|Undefined symbol|not found|Permission denied|\*\*' xcodebuild.log | head -60; tail -40 xcodebuild.log; exit 1; }
+          tail -5 xcodebuild.log
+      - name: Package and check
+        run: |
+          shopt -s nullglob
+          apps=(dd/Build/Products/Release-iphoneos/*.app)
+          test "${#apps[@]}" = 1
+          mkdir Payload
+          cp -R "${apps[0]}" Payload/CreatureHunt.app
+          app=Payload/CreatureHunt.app
+          plist="$app/Info.plist"
+          test "$(plutil -extract CFBundleIdentifier raw "$plist")" = com.creaturehunt.app
+          test "$(plutil -extract BuildSha raw "$plist")" = "${TAG#build-}"
+          test "$(plutil -extract MinimumOSVersion raw "$plist")" = 17.0
+          test -n "$(plutil -extract NSCameraUsageDescription raw "$plist")"
+          test -n "$(plutil -extract NSLocalNetworkUsageDescription raw "$plist")"
+          test -x "$app/$(plutil -extract CFBundleExecutable raw "$plist")"
+          otool -L "$app/Frameworks/UnityFramework.framework/UnityFramework" > linked.txt
+          grep -q ARKit.framework linked.txt
+          grep -q MultipeerConnectivity.framework linked.txt
+          zip -qry CreatureHunt.ipa Payload
+          ls -lh CreatureHunt.ipa
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CreatureHunt-ipa
+          path: CreatureHunt.ipa
+          if-no-files-found: error
+          retention-days: 3
