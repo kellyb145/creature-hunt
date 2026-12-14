@@ -6,6 +6,11 @@ cd "$(dirname "$0")/.."
 root="$(pwd -W 2>/dev/null || pwd)"
 unity="${UNITY:-/c/Program Files/Unity/Hub/Editor/6000.3.30f1/Editor/Unity.exe}"
 
+# GitHub cancels a job after about 15 minutes when it has no free Mac. Such a job has no steps at all.
+never_started() {
+  [ "$(gh api "repos/{owner}/{repo}/actions/runs/$1/jobs" --jq '[.jobs[].steps | length] | add // 0')" = 0 ]
+}
+
 say() { echo "$(date +%T) $*"; }
 stop() { echo "STOPPED: $*" >&2; exit 1; }
 
@@ -47,7 +52,17 @@ for _ in $(seq 1 30); do
 done
 [ -n "$run" ] || stop "GitHub did not start the build."
 say "Building on the cloud Mac: $(gh run view "$run" --json url --jq .url)"
-gh run watch "$run" --exit-status --interval 15 >/dev/null || { gh run view "$run" --log-failed | tail -80 >&2; stop "the cloud build failed."; }
+for attempt in 1 2 3 4; do
+  if gh run watch "$run" --exit-status --interval 15 >/dev/null; then break; fi
+  if ! never_started "$run"; then
+    gh run view "$run" --log-failed | tail -80 >&2
+    stop "the cloud build failed."
+  fi
+  [ "$attempt" -lt 4 ] || stop "GitHub had no free Mac in $attempt tries. Nothing is wrong with the game. Try again later."
+  say "GitHub had no free Mac (try $attempt of 4). Asking again."
+  gh run rerun "$run" >/dev/null
+  sleep 10
+done
 
 rm -rf build/download
 gh run download "$run" --name CreatureHunt-ipa --dir build/download
