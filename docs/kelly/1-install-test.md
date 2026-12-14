@@ -50,8 +50,7 @@ Get it ready:
 1. On the iPad, open **Settings**, tap **General**, tap **About**. Write down the **iPadOS Version**.
 2. Plug the iPad into the PC and unlock it.
 3. If the iPad asks whether to trust this computer, tap **Trust** and enter its passcode.
-4. On the PC, open **iTunes** once and check that a small iPad picture appears near the top. Then
-   close iTunes.
+4. If Apple Music is installed on the PC, iTunes will not show the iPad. That is fine. Carry on.
 
 Install the app:
 
@@ -86,12 +85,13 @@ Free installs stop opening after 7 days unless they are renewed.
 
 1. With one iPad still plugged in, drag **InstallTest.ipa** into Sideloadly again and click **Start**.
 2. Open **Install Test** on that iPad and check that it still works.
-3. For automatic renewal, open **iTunes** with the iPad plugged in, click the small iPad picture,
-   click **Summary**, scroll to **Options**, tick **Sync with this iPad over Wi-Fi**, and click
-   **Apply** or **Sync**. Do this for both iPads.
-4. In Sideloadly, look for an automatic refresh option and leave it on.
+3. In Sideloadly, look for an automatic refresh option and leave it on.
+4. Once a week, plug each iPad into the PC with the PC on, and unlock it. Leave it for a few minutes.
+   Sideloadly runs in the background and renews apps that are close to expiring.
 
-Renewal happens only while the PC is on, the iPad is on the same Wi-Fi, and the iPad's screen is on.
+Renewing over Wi-Fi instead of a cable needs one more setting. It is not in iTunes while Apple Music is
+installed on the PC, because iTunes then shows only podcasts and audiobooks. Leave this until the game
+is finished, since each new version goes on by cable anyway.
 
 ## What to tell Claude
 
