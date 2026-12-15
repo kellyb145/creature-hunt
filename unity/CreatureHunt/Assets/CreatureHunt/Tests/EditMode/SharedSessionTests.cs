@@ -176,10 +176,14 @@ namespace CreatureHunt.Tests
             Assert.AreEqual(SharedState.PeerLost, rig.Guest.State);
             Assert.AreEqual(0, rig.GuestTracker.AppliedMaps.Count);
 
+            int chunksBefore = rig.Net.A.SentCount(MessageKind.MapChunk);
+            Assert.Less(chunksBefore, 16, "the drop came before the whole map was sent");
+
             rig.Net.Connect();
             rig.Run();
 
             rig.AssertTogether();
+            Assert.AreEqual(chunksBefore + 16, rig.Net.A.SentCount(MessageKind.MapChunk), "all 16 chunks are sent again");
             Assert.AreEqual(1, rig.GuestTracker.AppliedMaps.Count);
             CollectionAssert.AreEqual(rig.Map, rig.GuestTracker.AppliedMaps[0]);
         }
@@ -231,7 +235,8 @@ namespace CreatureHunt.Tests
         [Test]
         public void Unreadable_message_is_ignored()
         {
-            var rig = new Rig();
+            // Big enough that the guest is still receiving when the junk arrives.
+            var rig = new Rig(mapLength: 5000000);
             var random = new byte[200];
             new Random(5).NextBytes(random);
             byte[] hello = PeerMessages.EncodeHello(PeerMessages.ProtocolNumber, true, "26.1", false, new byte[0]);
@@ -249,12 +254,20 @@ namespace CreatureHunt.Tests
                 PeerMessages.EncodeHello(2, true, "26.1", false, new byte[0]),
                 PeerMessages.EncodeHello(PeerMessages.ProtocolNumber, true, new string('x', 5000), false, new byte[0]),
                 PeerMessages.EncodeHello(PeerMessages.ProtocolNumber, true, "26.1", false, new byte[7]),
+                PeerMessages.EncodeGuestStatus((GuestPhase)0, 1),
+                PeerMessages.EncodeGuestStatus((GuestPhase)9, 1),
+                PeerMessages.EncodeGuestStatus(GuestPhase.Recognized, -1),
+                PeerMessages.EncodeGuestStatus(GuestPhase.Recognized, int.MaxValue),
+                new byte[] { (byte)'C', (byte)'H', (byte)MessageKind.GuestStatus },
             };
 
             foreach (byte[] message in junk) rig.Net.B.Deliver(message);
             foreach (byte[] message in junk) rig.Net.A.Deliver(message);
-            rig.Run(2);
+            rig.RunUntil(() => rig.Host.State == SharedState.SendingMap);
+            foreach (byte[] message in junk) rig.Net.A.Deliver(message);
             foreach (byte[] message in junk) rig.Net.B.Deliver(message);
+            rig.Host.Tick(rig.Now);
+            Assert.AreEqual(SharedState.SendingMap, rig.Host.State, "junk does not move the host on");
             rig.Run();
 
             rig.AssertTogether();
@@ -298,32 +311,30 @@ namespace CreatureHunt.Tests
 
             Assert.AreEqual(hostHellos, rig.Net.A.SentCount(MessageKind.Hello));
             Assert.AreEqual(guestHellos, rig.Net.B.SentCount(MessageKind.Hello));
-            Assert.AreEqual(0, rig.Net.A.Queued);
-            Assert.AreEqual(0, rig.Net.B.Queued);
         }
 
         [Test]
-        public void Two_hosts_stay_Connecting_and_no_map_is_sent()
+        public void Two_hosts_are_told_so_and_no_map_is_sent()
         {
             var rig = new Rig(hostIsGuest: false, guestIsHost: true);
 
             rig.Run();
 
-            Assert.AreEqual(SharedState.Connecting, rig.Host.State);
-            Assert.AreEqual(SharedState.Connecting, rig.Guest.State);
+            Assert.AreEqual(SharedState.SameRole, rig.Host.State);
+            Assert.AreEqual(SharedState.SameRole, rig.Guest.State);
             Assert.AreEqual(0, rig.Net.A.SentCount(MessageKind.MapChunk));
             Assert.AreEqual(0, rig.Net.B.SentCount(MessageKind.MapChunk));
         }
 
         [Test]
-        public void Two_guests_stay_Connecting_and_no_map_is_sent()
+        public void Two_guests_are_told_so_and_no_map_is_sent()
         {
             var rig = new Rig(hostIsGuest: true, guestIsHost: false);
 
             rig.Run();
 
-            Assert.AreEqual(SharedState.Connecting, rig.Host.State);
-            Assert.AreEqual(SharedState.Connecting, rig.Guest.State);
+            Assert.AreEqual(SharedState.SameRole, rig.Host.State);
+            Assert.AreEqual(SharedState.SameRole, rig.Guest.State);
             Assert.AreEqual(0, rig.GuestTracker.AppliedMaps.Count);
             Assert.AreEqual(0, rig.HostTracker.AppliedMaps.Count);
         }
@@ -523,6 +534,9 @@ namespace CreatureHunt.Tests
             Assert.Greater(rig.Net.B.Queued, 0);
 
             rig.Net.Drop(false);
+            rig.Host.Tick(rig.Now + 0.02);
+            Assert.AreEqual(SharedState.PeerLost, rig.Host.State);
+            Assert.AreEqual(SharedState.WaitingForMap, rig.Guest.State, "the guest saw nothing");
             rig.Net.Connect();
             rig.Run();
 
@@ -676,6 +690,267 @@ namespace CreatureHunt.Tests
             session.Join();
             Assert.Throws<InvalidOperationException>(() => session.Join());
             Assert.Throws<InvalidOperationException>(() => session.Host(new byte[] { 1 }));
+        }
+
+        // ---- found in review: things go missing and nobody notices ----
+
+        [TestCase(TickOrder.HostFirst)]
+        [TestCase(TickOrder.GuestFirst)]
+        [TestCase(TickOrder.HostTenToOne)]
+        [TestCase(TickOrder.GuestTenToOne)]
+        public void A_drop_neither_iPad_notices_during_the_map_still_ends_Together(TickOrder order)
+        {
+            var rig = new Rig(mapLength: 5000000) { Order = order };
+            rig.Host.PlaceCreature(Pose(4f));
+            rig.RunUntil(() => rig.Guest.Progress > 0.1f);
+            rig.Host.Tick(rig.Now + 0.01);
+            Assert.Greater(rig.Net.B.Queued, 0, "something is on the way");
+
+            rig.Net.DropUnseen();
+            rig.Run(200);
+
+            rig.AssertTogether();
+            rig.AssertSameCreature();
+            Assert.AreEqual(1, rig.GuestTracker.AppliedMaps.Count);
+            CollectionAssert.AreEqual(rig.Map, rig.GuestTracker.AppliedMaps[0]);
+        }
+
+        [TestCase(true, MessageKind.Hello)]
+        [TestCase(false, MessageKind.Hello)]
+        [TestCase(true, MessageKind.MapChunk)]
+        [TestCase(false, MessageKind.GuestStatus)]
+        [TestCase(true, MessageKind.Creature)]
+        public void Any_one_message_can_go_missing(bool fromHost, MessageKind kind)
+        {
+            foreach (TickOrder order in Enum.GetValues(typeof(TickOrder)))
+            {
+                var rig = new Rig { Order = order };
+                LoopbackLink sender = fromHost ? rig.Net.A : rig.Net.B;
+                sender.LoseNext(kind);
+                rig.Host.PlaceCreature(Pose(4f));
+
+                rig.Run(200);
+
+                Assert.IsNull(sender.Tamper, "the message was lost");
+                rig.AssertTogether();
+                rig.AssertSameCreature();
+                Assert.AreEqual(1, rig.GuestTracker.AppliedMaps.Count);
+            }
+        }
+
+        [Test]
+        public void Both_first_Hellos_can_go_missing()
+        {
+            var rig = new Rig();
+            rig.Net.A.LoseNext(MessageKind.Hello);
+            rig.Net.B.LoseNext(MessageKind.Hello);
+
+            rig.Run(100);
+
+            rig.AssertTogether();
+        }
+
+        [Test]
+        public void A_creature_moved_while_Together_arrives_even_if_the_message_is_lost()
+        {
+            Rig rig = TogetherRig();
+            rig.Net.A.LoseNext(MessageKind.Creature);
+
+            rig.Host.PlaceCreature(Pose(9f));
+            rig.Run(40);
+
+            Assert.IsNull(rig.Net.A.Tamper, "the message was lost");
+            AssertPose(Pose(9f), rig.Guest.Creature.Value);
+        }
+
+        [TestCase(true, true)]
+        [TestCase(true, false)]
+        [TestCase(false, true)]
+        [TestCase(false, false)]
+        public void An_offset_lost_on_the_way_still_reaches_the_other_log_once(bool hostReports, bool dropIsSeen)
+        {
+            Rig rig = TogetherRig();
+            rig.Now += 5;
+            rig.Run(1);
+            SharedSession reporter = hostReports ? rig.Host : rig.Guest;
+            reporter.ReportOffset(0.2f);
+            reporter.Tick(rig.Now + 0.01);
+
+            if (dropIsSeen)
+            {
+                rig.Net.Drop(true);
+                rig.Run(3);
+                rig.Net.Connect();
+            }
+            else
+            {
+                rig.Net.DropUnseen();
+            }
+            rig.Run(100);
+
+            Assert.AreEqual(1, Occurrences(rig.HostLog.ToText(), "20.0 cm"), rig.HostLog.ToText());
+            Assert.AreEqual(1, Occurrences(rig.GuestLog.ToText(), "20.0 cm"), rig.GuestLog.ToText());
+        }
+
+        [TestCase(true)]
+        [TestCase(false)]
+        public void A_short_drop_only_one_iPad_notices_during_the_map_still_ends_Together(bool hostNotices)
+        {
+            foreach (TickOrder order in Enum.GetValues(typeof(TickOrder)))
+            {
+                var rig = new Rig(mapLength: 5000000) { Order = order };
+                rig.RunUntil(() => rig.Guest.Progress > 0.1f);
+
+                rig.Net.Glitch(hostNotices ? rig.Net.A : rig.Net.B, true);
+                rig.Run(200);
+
+                rig.AssertTogether();
+                Assert.AreEqual(1, rig.GuestTracker.AppliedMaps.Count);
+            }
+        }
+
+        // ---- found in review: the guest's room ----
+
+        [TestCase(true)]
+        [TestCase(false)]
+        public void A_guest_whose_room_was_replaced_is_sent_the_map_again(bool whileAway)
+        {
+            Rig rig = TogetherRig();
+            if (whileAway)
+            {
+                rig.Net.Drop(true);
+                rig.Run(3);
+            }
+
+            rig.GuestTracker.StartFreshScan();
+            rig.Run(1);
+            Assert.AreNotEqual(SharedState.Together, rig.Guest.State);
+            if (whileAway) rig.Net.Connect();
+            rig.Run(100);
+
+            rig.AssertTogether();
+            rig.AssertSameCreature();
+            Assert.AreEqual(2, rig.GuestTracker.AppliedMaps.Count);
+        }
+
+        [Test]
+        public void A_guest_that_loses_its_place_is_LiningUp_on_both_until_it_finds_it_again()
+        {
+            Rig rig = TogetherRig();
+
+            rig.GuestTracker.IsRecognized = false;
+            rig.Run(3);
+
+            Assert.AreEqual(SharedState.LiningUp, rig.Guest.State);
+            Assert.AreEqual(SharedState.LiningUp, rig.Host.State);
+
+            rig.Host.PlaceCreature(Pose(6f));
+            rig.GuestTracker.IsRecognized = true;
+            rig.Run(3);
+
+            rig.AssertTogether();
+            AssertPose(Pose(6f), rig.Guest.Creature.Value);
+            Assert.AreEqual(1, rig.GuestTracker.AppliedMaps.Count);
+        }
+
+        [Test]
+        public void A_map_the_guest_cannot_use_is_reported_on_both_and_not_sent_over_and_over()
+        {
+            var rig = new Rig();
+            rig.GuestTracker.RefuseMaps = true;
+
+            rig.Run();
+
+            Assert.AreEqual(SharedState.MapRefused, rig.Guest.State);
+            Assert.AreEqual(SharedState.MapRefused, rig.Host.State);
+            int chunks = rig.Net.A.SentCount(MessageKind.MapChunk);
+            rig.Run(200);
+            Assert.AreEqual(chunks, rig.Net.A.SentCount(MessageKind.MapChunk));
+        }
+
+        // ---- found in review: big maps on a slow link ----
+
+        [Test]
+        public void The_host_waits_for_a_guest_that_is_not_reading()
+        {
+            var rig = new Rig(mapLength: 5000000);
+            rig.RunUntil(() => rig.Guest.State == SharedState.WaitingForMap);
+            int readByGuest = (int)Math.Round(rig.Guest.Progress * 77);
+
+            for (int i = 0; i < 200; i++) rig.Host.Tick(rig.Now += 0.01);
+
+            Assert.LessOrEqual(rig.Net.A.SentCount(MessageKind.MapChunk), readByGuest + 32, "at most 2 MB is on the way");
+            Assert.AreEqual(SharedState.SendingMap, rig.Host.State, "the guest does not have the map yet");
+            Assert.Less(rig.Host.Progress, 1f);
+        }
+
+        [Test]
+        public void A_slow_transfer_is_left_alone()
+        {
+            var rig = new Rig(mapLength: 5000000);
+            rig.RunUntil(() => rig.Guest.State == SharedState.WaitingForMap);
+            int hellos = rig.Net.B.SentCount(MessageKind.Hello);
+
+            for (int i = 0; i < 200 && rig.Guest.State != SharedState.Together; i++)
+            {
+                rig.Now += 1;
+                rig.Net.B.ReadsLeft = 1;
+                rig.Run(1);
+            }
+            rig.Net.B.ReadsLeft = null;
+            rig.Run(5);
+
+            rig.AssertTogether();
+            Assert.AreEqual(hellos, rig.Net.B.SentCount(MessageKind.Hello), "the guest never had to ask again");
+            Assert.AreEqual(77, rig.Net.A.SentCount(MessageKind.MapChunk), "each chunk was sent once");
+        }
+
+        // ---- found in review: whatever happens, they find each other again ----
+
+        [Test]
+        public void After_any_mix_of_trouble_they_end_up_Together_and_agreeing()
+        {
+            for (int seed = 0; seed < 400; seed++)
+            {
+                var random = new Random(seed);
+                var rig = new Rig { Order = (TickOrder)random.Next(4) };
+                bool roomReplaced = false;
+                var kinds = (MessageKind[])Enum.GetValues(typeof(MessageKind));
+
+                for (int step = 0; step < 60; step++)
+                {
+                    LoopbackLink link = random.Next(2) == 0 ? rig.Net.A : rig.Net.B;
+                    SharedSession session = random.Next(2) == 0 ? rig.Host : rig.Guest;
+                    switch (random.Next(11))
+                    {
+                        case 0: rig.Net.DropUnseen(); break;
+                        case 1: rig.Net.Drop(random.Next(2) == 0); break;
+                        case 2: case 3: rig.Net.Connect(); break;
+                        case 4: rig.Net.Glitch(link, random.Next(2) == 0); break;
+                        case 5: link.LoseNext(kinds[random.Next(kinds.Length)]); break;
+                        case 6: link.SendFailure = link.SendFailure == null ? new IOException() : null; break;
+                        case 7: rig.Host.PlaceCreature(Pose(step)); break;
+                        case 8: if (session.State == SharedState.Together) session.ReportOffset(0.001f * (step + 1)); break;
+                        case 9: if (random.Next(4) == 0) { rig.GuestTracker.StartFreshScan(); roomReplaced = true; } break;
+                        default: for (int i = 0; i < 20; i++) session.Tick(rig.Now += 0.1); break;
+                    }
+                    rig.Run(random.Next(4));
+                }
+
+                rig.Net.Connect();
+                rig.Net.A.SendFailure = rig.Net.B.SendFailure = null;
+                rig.Net.A.Tamper = rig.Net.B.Tamper = null;
+                rig.Host.PlaceCreature(Pose(100f));
+                rig.Run(250);
+
+                string when = "seed " + seed;
+                Assert.AreEqual(SharedState.Together, rig.Host.State, when + ", host");
+                Assert.AreEqual(SharedState.Together, rig.Guest.State, when + ", guest");
+                AssertPose(Pose(100f), rig.Guest.Creature.Value);
+                CollectionAssert.AreEqual(rig.Map, rig.GuestTracker.AppliedMaps[rig.GuestTracker.AppliedMaps.Count - 1], when);
+                if (!roomReplaced) Assert.AreEqual(1, rig.GuestTracker.AppliedMaps.Count, when);
+                CollectionAssert.AreEquivalent(rig.HostLog.ToText().Split('\n'), rig.GuestLog.ToText().Split('\n'), when);
+            }
         }
     }
 }

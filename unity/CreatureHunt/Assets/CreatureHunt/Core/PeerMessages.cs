@@ -7,10 +7,13 @@ namespace CreatureHunt.Core
     {
         Hello = 1,
         MapChunk = 2,
-        Recognized = 3,
+        GuestStatus = 3,
         Creature = 4,
         Offset = 5,
     }
+
+    /// <summary>How far the guest is with the host's room map.</summary>
+    public enum GuestPhase : byte { Receiving = 1, Refused = 2, LiningUp = 3, Recognized = 4 }
 
     internal sealed class HelloMessage
     {
@@ -73,7 +76,14 @@ namespace CreatureHunt.Core
             });
         }
 
-        public static byte[] EncodeRecognized() => Encode(MessageKind.Recognized, writer => { });
+        public static byte[] EncodeGuestStatus(GuestPhase phase, int chunksReceived)
+        {
+            return Encode(MessageKind.GuestStatus, writer =>
+            {
+                writer.Write((byte)phase);
+                writer.Write(chunksReceived);
+            });
+        }
 
         public static byte[] EncodeCreature(PoseData pose)
         {
@@ -143,7 +153,22 @@ namespace CreatureHunt.Core
             return true;
         }
 
-        internal static bool IsRecognized(byte[] data) => TryStart(data, MessageKind.Recognized, out ByteReader reader) && reader.Remaining == 0;
+        internal static bool TryDecodeGuestStatus(byte[] data, out GuestPhase phase, out int chunksReceived)
+        {
+            phase = 0;
+            chunksReceived = 0;
+            if (!TryStart(data, MessageKind.GuestStatus, out ByteReader reader))
+                return false;
+            byte[] phaseByte = reader.ReadBytes(1);
+            int received = reader.ReadInt();
+            if (!reader.Ok || reader.Remaining != 0 || received < 0 || received > MapTransfer.MaxChunkCount)
+                return false;
+            if (phaseByte[0] < (byte)GuestPhase.Receiving || phaseByte[0] > (byte)GuestPhase.Recognized)
+                return false;
+            phase = (GuestPhase)phaseByte[0];
+            chunksReceived = received;
+            return true;
+        }
 
         internal static bool TryDecodeCreature(byte[] data, out PoseData pose)
         {

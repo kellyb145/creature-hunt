@@ -77,6 +77,12 @@ namespace CreatureHunt.Core
             offsets.Add(new Offset(RequireText(device, nameof(device)), secondsSinceLineUp, meters));
         }
 
+        /// <summary>True when exactly this reading is already here, so the other iPad can send it again without harm.</summary>
+        public bool HasOffset(string device, double secondsSinceLineUp, float meters)
+        {
+            return offsets.Any(offset => offset.Device == device && offset.Seconds == secondsSinceLineUp && offset.Meters == meters);
+        }
+
         public void AddReopen(string device, double roomAgeHours, double seconds, bool recognized)
         {
             reopenings.Add(new Reopening(RequireText(device, nameof(device)), roomAgeHours, seconds, recognized));

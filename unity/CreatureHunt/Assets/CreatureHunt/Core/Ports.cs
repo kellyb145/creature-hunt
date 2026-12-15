@@ -1,6 +1,10 @@
 namespace CreatureHunt.Core
 {
-    /// <summary>The link to the other iPad. Messages arrive whole and in order; Send does nothing when nobody is connected.</summary>
+    /// <summary>
+    /// The link to the other iPad. While it is connected, messages arrive whole and in order. Send does nothing when nobody
+    /// is connected, and throws IOException for every failure. A message can still be lost without an error when the link
+    /// drops, and PeerCount may miss a drop that lasted less than one look at it.
+    /// </summary>
     public interface IPeerLink
     {
         int PeerCount { get; }
@@ -14,7 +18,19 @@ namespace CreatureHunt.Core
     public interface IRoomTracker
     {
         string OsVersion { get; }
+
+        /// <summary>True only while this iPad knows where it is in the room it holds now.</summary>
         bool IsRecognized { get; }
-        void ApplyMap(byte[] map);
+
+        /// <summary>
+        /// Changes every time positions start to mean something else: a map applied, a fresh scan, a reopened room or a reset.
+        /// </summary>
+        int RoomNumber { get; }
+
+        /// <summary>
+        /// Switches to this map. IsRecognized is false when it returns and turns true once the room is recognized.
+        /// Gives false, and changes nothing, when iPadOS cannot use the map. Never throws.
+        /// </summary>
+        bool TryApplyMap(byte[] map);
     }
 }

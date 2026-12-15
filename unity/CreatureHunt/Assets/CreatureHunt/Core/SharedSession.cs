@@ -5,48 +5,65 @@ using System.Linq;
 
 namespace CreatureHunt.Core
 {
-    public enum SharedState { Idle, Connecting, VersionMismatch, SendingMap, WaitingForMap, LiningUp, Together, PeerLost }
+    public enum SharedState
+    {
+        Idle, Connecting, SameRole, VersionMismatch, SendingMap, WaitingForMap, MapRefused, LiningUp, Together, PeerLost
+    }
 
     /// <summary>
     /// One iPad's side of the conversation with the other. The host owns the room map and the creature; the guest
     /// receives the map, lines up with it and then follows the creature. Time comes only from Tick, and nothing here
     /// uses threads or clocks, so each iPad can be ticked in any order and at any rate.
+    ///
+    /// Any message can go missing without either iPad noticing, so nothing counts on one message arriving. Whoever waits
+    /// for an answer asks again, and everything small (the guest's status, the creature, the offsets) is said again every
+    /// couple of seconds. Hearing something twice changes nothing.
     /// </summary>
     public sealed class SharedSession
     {
         const int MaxChunksPerTick = 4;
+        const int MaxUnreadChunks = 32;
+        const double RepeatSeconds = 2.0;
+        const double ChunkSilenceSeconds = 5.0;
         const double RetryAfterFailureSeconds = 1.0;
 
         readonly IPeerLink link;
         readonly IRoomTracker tracker;
         readonly TestLog log;
         readonly MapAssembler assembler = new MapAssembler();
-        readonly List<KeyValuePair<double, float>> pendingOffsets = new();
+        readonly List<KeyValuePair<double, float>> myOffsets = new();
 
         enum Role { None, Host, Guest }
 
         Role role = Role.None;
         double now;
         int lastPeerCount;
+        bool everHeardPeer;
 
-        // The room map: the host's own, or the one the guest has applied.
-        byte[] hostMap;
+        // True once the two iPads have said Hello and can work together, until either of them starts again.
+        bool started;
+
+        // The host's map, and how far the guest is with it.
         IReadOnlyList<MapChunk> chunks;
         byte[] mapHash;
-        byte[] appliedHash;
-
-        // What is known about the other iPad in the current conversation.
-        bool everHeardPeer;
-        bool peerKnown;
-        bool started;
-        bool peerRecognized;
         int nextChunk;
-        bool recognizedSent;
+        int chunksGuestHas;
+
+        // The guest's side: the map it has applied, and the room the tracker held right after that.
+        byte[] appliedHash;
+        int appliedRoom;
+        double lastChunkAt;
+        GuestPhase? sentPhase;
+        int sentReceived;
+        double nextStatusAt;
 
         // Messages waiting to go out.
         bool helloDue;
         bool replyDue;
-        bool creatureDirty;
+        double nextHelloAt;
+        bool creatureDue;
+        int offsetsSent;
+        double repeatAt;
 
         // After a failed Send we wait, then try a fresh Hello to start the conversation again.
         bool broken;
@@ -65,6 +82,7 @@ namespace CreatureHunt.Core
         public PoseData? Creature { get; private set; }
         public string PeerOsVersion { get; private set; }
 
+        /// <summary>How much of the map the guest has, 0 to 1, the same on both iPads.</summary>
         public float Progress
         {
             get
@@ -72,7 +90,7 @@ namespace CreatureHunt.Core
                 switch (State)
                 {
                     case SharedState.SendingMap:
-                        return chunks == null ? 0f : (float)nextChunk / chunks.Count;
+                        return (float)chunksGuestHas / chunks.Count;
                     case SharedState.WaitingForMap:
                         return assembler.ChunkCount == 0 ? 0f : (float)assembler.Received / assembler.ChunkCount;
                     case SharedState.LiningUp:
@@ -87,13 +105,13 @@ namespace CreatureHunt.Core
         string MyDevice => role == Role.Guest ? "second" : "first";
         string PeerDevice => role == Role.Guest ? "first" : "second";
 
+        /// <summary>Shares this map. Only right while this iPad's own tracker holds exactly this map and recognizes it.</summary>
         public void Host(byte[] map)
         {
             if (map == null || map.Length == 0 || map.Length > MapTransfer.MaxMapBytes)
                 throw new ArgumentException("A room map must be between 1 byte and 64 MiB.", nameof(map));
             RequireNoRole();
             role = Role.Host;
-            hostMap = map;
             chunks = MapTransfer.Split(map);
             mapHash = MapTransfer.Checksum(map);
             Begin();
@@ -125,7 +143,7 @@ namespace CreatureHunt.Core
             if (!PeerMessages.IsFinite(pose))
                 throw new ArgumentException("The creature's pose must be made of finite numbers.", nameof(pose));
             Creature = pose;
-            creatureDirty = true;
+            creatureDue = true;
         }
 
         /// <summary>Logs the reading here at once and sends it to the other iPad, now or at the next Together.</summary>
@@ -138,7 +156,7 @@ namespace CreatureHunt.Core
 
             double seconds = Math.Max(0, now - togetherSince.Value);
             log.AddOffset(MyDevice, seconds, meters);
-            pendingOffsets.Add(new KeyValuePair<double, float>(seconds, meters));
+            myOffsets.Add(new KeyValuePair<double, float>(seconds, meters));
         }
 
         public void Tick(double nowSeconds)
@@ -148,18 +166,25 @@ namespace CreatureHunt.Core
             now = nowSeconds;
 
             int peerCount = link.PeerCount;
-            if (peerCount == 0 && lastPeerCount > 0)
+            bool connected = peerCount > 0;
+            if (!connected && lastPeerCount > 0)
                 OnConnectionLost();
-            else if (peerCount > 0 && lastPeerCount == 0)
+            else if (connected && lastPeerCount == 0)
                 OnConnected();
             lastPeerCount = peerCount;
 
             // Whatever is still queued from before a drop is stale unless it is an offset, which is true whenever it arrives.
             while (link.TryReceive(out byte[] data))
-                Handle(data, peerCount > 0);
+                Handle(data, connected);
 
-            if (peerCount > 0)
+            if (role == Role.Guest)
+                FollowTracker();
+
+            if (connected)
+            {
+                AskAgainIfUnanswered();
                 SendWhatIsDue();
+            }
         }
 
         void OnConnected()
@@ -180,10 +205,6 @@ namespace CreatureHunt.Core
         void LosePeer()
         {
             started = false;
-            peerKnown = false;
-            peerRecognized = false;
-            recognizedSent = false;
-            nextChunk = 0;
             assembler.Reset();
             State = everHeardPeer ? SharedState.PeerLost : SharedState.Connecting;
         }
@@ -195,7 +216,8 @@ namespace CreatureHunt.Core
 
             if (kind == MessageKind.Offset)
             {
-                if (PeerMessages.TryDecodeOffset(data, out double seconds, out float meters))
+                if (PeerMessages.TryDecodeOffset(data, out double seconds, out float meters)
+                    && !log.HasOffset(PeerDevice, seconds, meters))
                     log.AddOffset(PeerDevice, seconds, meters);
                 return;
             }
@@ -212,9 +234,9 @@ namespace CreatureHunt.Core
                     if (PeerMessages.TryDecodeChunk(data, out MapChunk chunk))
                         HandleChunk(chunk);
                     break;
-                case MessageKind.Recognized:
-                    if (PeerMessages.IsRecognized(data))
-                        HandleRecognized();
+                case MessageKind.GuestStatus:
+                    if (PeerMessages.TryDecodeGuestStatus(data, out GuestPhase phase, out int received))
+                        HandleGuestStatus(phase, received);
                     break;
                 case MessageKind.Creature:
                     if (PeerMessages.TryDecodeCreature(data, out PoseData pose))
@@ -229,9 +251,6 @@ namespace CreatureHunt.Core
             {
                 // Whatever the two iPads were in the middle of, the other one has started again.
                 started = false;
-                peerRecognized = false;
-                recognizedSent = false;
-                nextChunk = 0;
                 assembler.Reset();
                 replyDue = true;
             }
@@ -241,13 +260,12 @@ namespace CreatureHunt.Core
             PeerOsVersion = hello.OsVersion;
             if (hello.IsHost == (role == Role.Host))
             {
-                peerKnown = false;
-                State = SharedState.Connecting;
+                started = false;
+                State = SharedState.SameRole;
                 return;
             }
 
             everHeardPeer = true;
-            peerKnown = true;
             if (!string.Equals(hello.OsVersion, tracker.OsVersion ?? string.Empty, StringComparison.Ordinal))
             {
                 started = false;
@@ -261,34 +279,31 @@ namespace CreatureHunt.Core
         void StartConversation(HelloMessage hello)
         {
             started = true;
-            bool peerHasMyMap = role == Role.Host
-                ? Same(hello.AppliedMapHash, mapHash)
-                : Same(hello.AppliedMapHash, appliedHash);
-
             if (role == Role.Host)
             {
                 nextChunk = 0;
-                State = peerHasMyMap ? SharedState.LiningUp : SharedState.SendingMap;
+                chunksGuestHas = 0;
+                State = Same(hello.AppliedMapHash, mapHash) ? SharedState.LiningUp : SharedState.SendingMap;
             }
             else
             {
-                State = peerHasMyMap ? SharedState.LiningUp : SharedState.WaitingForMap;
+                lastChunkAt = now;
+                sentPhase = null;
+                State = Same(hello.AppliedMapHash, appliedHash) ? SharedState.LiningUp : SharedState.WaitingForMap;
             }
         }
 
         void HandleChunk(MapChunk chunk)
         {
-            if (role != Role.Guest || !peerKnown || !started || State != SharedState.WaitingForMap)
+            if (role != Role.Guest || !started || State != SharedState.WaitingForMap)
                 return;
 
+            lastChunkAt = now;
             assembler.Add(chunk);
             if (assembler.Failed)
             {
-                // Everything arrived but it does not add up: ask the host to start over.
-                assembler.Reset();
-                started = false;
-                State = SharedState.Connecting;
-                helloDue = true;
+                // Everything arrived but it does not add up.
+                AskForMap();
                 return;
             }
             if (!assembler.Complete)
@@ -297,26 +312,73 @@ namespace CreatureHunt.Core
             byte[] map = assembler.Build();
             byte[] hash = assembler.Checksum;
             assembler.Reset();
-            tracker.ApplyMap(map);
+            if (!tracker.TryApplyMap(map))
+            {
+                State = SharedState.MapRefused;
+                return;
+            }
             if (!Same(hash, appliedHash))
                 togetherSince = null;
             appliedHash = hash;
+            appliedRoom = tracker.RoomNumber;
             State = SharedState.LiningUp;
         }
 
-        void HandleRecognized()
+        void HandleGuestStatus(GuestPhase phase, int received)
         {
-            if (role != Role.Host || !started || (State != SharedState.LiningUp && State != SharedState.Together))
+            if (role != Role.Host || !started)
                 return;
-            peerRecognized = true;
-            EnterTogether();
+
+            switch (phase)
+            {
+                case GuestPhase.Receiving:
+                    if (State == SharedState.SendingMap)
+                        chunksGuestHas = Math.Min(received, chunks.Count);
+                    break;
+                case GuestPhase.Refused:
+                    State = SharedState.MapRefused;
+                    break;
+                case GuestPhase.LiningUp:
+                    State = SharedState.LiningUp;
+                    break;
+                case GuestPhase.Recognized:
+                    EnterTogether();
+                    break;
+            }
         }
 
         void HandleCreature(PoseData pose)
         {
-            if (role != Role.Guest || !peerKnown || !started || (State != SharedState.LiningUp && State != SharedState.Together))
+            if (role != Role.Guest || !started || (State != SharedState.LiningUp && State != SharedState.Together))
                 return;
             Creature = pose;
+        }
+
+        /// <summary>The guest is Together exactly while its tracker recognizes the host's room.</summary>
+        void FollowTracker()
+        {
+            if (appliedHash != null && tracker.RoomNumber != appliedRoom)
+            {
+                // This iPad holds another room now, so shared positions mean nothing here until it has the map again.
+                appliedHash = null;
+                togetherSince = null;
+                if (started)
+                    AskForMap();
+            }
+            if (!started || (State != SharedState.LiningUp && State != SharedState.Together))
+                return;
+            if (tracker.IsRecognized)
+                EnterTogether();
+            else
+                State = SharedState.LiningUp;
+        }
+
+        void AskForMap()
+        {
+            assembler.Reset();
+            lastChunkAt = now;
+            helloDue = true;
+            State = SharedState.WaitingForMap;
         }
 
         void EnterTogether()
@@ -324,9 +386,18 @@ namespace CreatureHunt.Core
             if (State == SharedState.Together)
                 return;
             State = SharedState.Together;
-            if (!togetherSince.HasValue)
-                togetherSince = now;
-            creatureDirty = Creature.HasValue && role == Role.Host;
+            togetherSince ??= now;
+            repeatAt = now;
+        }
+
+        void AskAgainIfUnanswered()
+        {
+            if ((State == SharedState.Connecting || State == SharedState.PeerLost) && now >= nextHelloAt)
+                helloDue = true;
+
+            // Only the guest can tell a stuck transfer from a slow one, so only the guest asks for the map again.
+            if (State == SharedState.WaitingForMap && now - lastChunkAt > ChunkSilenceSeconds)
+                AskForMap();
         }
 
         void SendWhatIsDue()
@@ -336,60 +407,88 @@ namespace CreatureHunt.Core
 
             if (helloDue)
             {
-                if (!TrySend(PeerMessages.EncodeHello(PeerMessages.ProtocolNumber, role == Role.Host, tracker.OsVersion,
-                        false, role == Role.Host ? mapHash : appliedHash)))
+                if (!TrySend(MyHello(false)))
                     return;
                 helloDue = false;
+                nextHelloAt = now + RepeatSeconds;
             }
             if (replyDue)
             {
-                if (!TrySend(PeerMessages.EncodeHello(PeerMessages.ProtocolNumber, role == Role.Host, tracker.OsVersion,
-                        true, role == Role.Host ? mapHash : appliedHash)))
+                if (!TrySend(MyHello(true)))
                     return;
                 replyDue = false;
             }
-
-            if (role == Role.Host)
-            {
-                if (started && State == SharedState.SendingMap && !SendChunks())
-                    return;
-            }
-            else if (started && State == SharedState.LiningUp && !recognizedSent && tracker.IsRecognized)
-            {
-                if (!TrySend(PeerMessages.EncodeRecognized()))
-                    return;
-                recognizedSent = true;
-                EnterTogether();
-            }
-
-            if (State != SharedState.Together)
+            if (!started)
                 return;
-            if (role == Role.Host && creatureDirty && Creature.HasValue)
-            {
-                if (!TrySend(PeerMessages.EncodeCreature(Creature.Value)))
-                    return;
-                creatureDirty = false;
-            }
-            while (pendingOffsets.Count > 0)
-            {
-                KeyValuePair<double, float> offset = pendingOffsets[0];
-                if (!TrySend(PeerMessages.EncodeOffset(offset.Key, offset.Value)))
-                    return;
-                pendingOffsets.RemoveAt(0);
-            }
+
+            if (role == Role.Guest && !SendStatus())
+                return;
+            if (State == SharedState.SendingMap && !SendChunks())
+                return;
+            if (State == SharedState.Together)
+                SendSharedThings();
         }
 
+        byte[] MyHello(bool isReply)
+        {
+            return PeerMessages.EncodeHello(PeerMessages.ProtocolNumber, role == Role.Host, tracker.OsVersion, isReply,
+                role == Role.Host ? mapHash : appliedHash);
+        }
+
+        bool SendStatus()
+        {
+            GuestPhase phase = State switch
+            {
+                SharedState.Together => GuestPhase.Recognized,
+                SharedState.LiningUp => GuestPhase.LiningUp,
+                SharedState.MapRefused => GuestPhase.Refused,
+                _ => GuestPhase.Receiving,
+            };
+            int received = assembler.Received;
+            if (phase == sentPhase && received == sentReceived && now < nextStatusAt)
+                return true;
+            if (!TrySend(PeerMessages.EncodeGuestStatus(phase, received)))
+                return false;
+            sentPhase = phase;
+            sentReceived = received;
+            nextStatusAt = now + RepeatSeconds;
+            return true;
+        }
+
+        /// <summary>Sends a few chunks, and never more than the guest can catch up on, so a big map does not pile up in the link.</summary>
         bool SendChunks()
         {
-            for (int sent = 0; sent < MaxChunksPerTick && nextChunk < chunks.Count; sent++)
+            int limit = Math.Min(chunks.Count, chunksGuestHas + MaxUnreadChunks);
+            for (int sent = 0; sent < MaxChunksPerTick && nextChunk < limit; sent++)
             {
                 if (!TrySend(PeerMessages.EncodeChunk(chunks[nextChunk])))
                     return false;
                 nextChunk++;
             }
-            if (nextChunk == chunks.Count)
-                State = SharedState.LiningUp;
             return true;
+        }
+
+        void SendSharedThings()
+        {
+            if (now >= repeatAt)
+            {
+                repeatAt = now + RepeatSeconds;
+                creatureDue = true;
+                offsetsSent = 0;
+            }
+            if (role == Role.Host && creatureDue && Creature.HasValue)
+            {
+                if (!TrySend(PeerMessages.EncodeCreature(Creature.Value)))
+                    return;
+                creatureDue = false;
+            }
+            while (offsetsSent < myOffsets.Count)
+            {
+                KeyValuePair<double, float> offset = myOffsets[offsetsSent];
+                if (!TrySend(PeerMessages.EncodeOffset(offset.Key, offset.Value)))
+                    return;
+                offsetsSent++;
+            }
         }
 
         /// <summary>A failed send is not an error for the caller: the other iPad counts as lost until a fresh Hello gets through.</summary>
