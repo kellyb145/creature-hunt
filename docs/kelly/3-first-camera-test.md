@@ -1,7 +1,7 @@
-# Guide 3: the first real version, on one iPad
+# Guide 3: a quick check on one iPad
 
-This version has no creatures yet. It checks that a game built with Unity on the PC runs on a real iPad
-and can use the camera. It takes about 5 minutes. Use either iPad.
+This checks that the app runs on a real iPad: the camera, finding surfaces, saving a room and showing the creature (an
+orange ball for now). It takes about 5 minutes. Use the **iPad A16**, because Guide 4 starts with it.
 
 ## Install it
 
@@ -14,24 +14,34 @@ and can use the camera. It takes about 5 minutes. Use either iPad.
 
 ## Try it
 
-1. On the iPad, open **Creature Hunt**. Hold the iPad sideways, because this version does not turn upright.
-2. You may see a Unity logo first.
-3. When it asks to use the camera, tap **Allow**.
-4. You should see the room live through the camera, and **Build** with a short code at the bottom left.
-5. Walk around slowly for a minute. The picture should stay smooth.
+1. On the iPad, open **Creature Hunt** and hold it sideways. You may see a Unity logo first.
+2. When it asks to use the camera, tap **Allow**. You should see the room live.
+3. Look at the white line at the very bottom. It should end in **Build f0e72b1**.
+4. Tap **Scan** and walk slowly around for about a minute, pointing at the floor and furniture. Colored surfaces with a
+   word on them should appear.
+5. Point the dot in the middle at the floor. It turns green. Tap **Place creature**. An orange ball should appear there.
+6. When **Save room** is no longer grey, tap it. The yellow text should say `Saved room (save 1, ...)`.
+7. Tap **Host**. When it asks to find devices on your local network, tap **Allow**. After 20 seconds it may say
+   `Can't find the other iPad...`. That is expected, because there is no other iPad yet.
+8. Close the app fully: swipe up from the bottom edge and stop in the middle, then swipe Creature Hunt up and away.
+9. Open it again. Wait until the white line says `ARKit: tracking`, then tap **Reopen room** and look around. The orange
+   ball should come back where you put it, usually within 30 seconds.
+10. Tap **Results**, then **Close**.
+
+If every step worked, go on to Guide 4.
 
 ## What to tell Claude
 
-- whether you saw the room through the camera
-- the code after **Build**
-- whether it stayed smooth, stuttered, or closed by itself
-- any error, word for word or as a photo, with your email address hidden
+- which step was the first that did not work, if any, and what you saw
+- whether the ball came back in the right place after step 9
+- whether the picture stayed smooth, stuttered, or the app closed by itself
+- any yellow message, word for word or as a photo, with your email address hidden
 
 ## If something goes wrong
 
 | What you see | Try this |
 |---|---|
-| A black screen | Settings, **Apps**, **Creature Hunt**, turn **Camera** on, then open the app again |
-| The app closes straight away | Open it once more. If it closes again, tell Claude |
+| `Creature Hunt can't see...` or a black screen | Settings, **Apps**, **Creature Hunt**, turn **Camera** on, then close the app fully and open it again |
+| The app closes by itself | Open it once more. If it closes again, tell Claude at which step |
 | "Untrusted Developer" | Settings, **General**, **VPN & Device Management**, tap the account, tap **Trust** |
 | "maximum number of installed apps" | A free account allows 3 of these apps per iPad. Delete one you do not need |
