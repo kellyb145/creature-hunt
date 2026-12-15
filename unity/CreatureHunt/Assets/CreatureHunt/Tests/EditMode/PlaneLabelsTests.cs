@@ -56,4 +56,21 @@ namespace CreatureHunt.Tests
             Assert.AreEqual(1, counts["other"]);
         }
     }
+
+    public class TrackingReportTests
+    {
+        // After a map is applied ARKit reports one of the first two until it has found the room. The rest are moments
+        // of poor tracking that say nothing about the map.
+        [TestCase(NotTrackingReason.Relocalizing, true)]
+        [TestCase(NotTrackingReason.Initializing, true)]
+        [TestCase(NotTrackingReason.ExcessiveMotion, false)]
+        [TestCase(NotTrackingReason.InsufficientLight, false)]
+        [TestCase(NotTrackingReason.InsufficientFeatures, false)]
+        [TestCase(NotTrackingReason.None, false)]
+        [TestCase(NotTrackingReason.Unsupported, false)]
+        public void Only_relocalizing_or_initializing_means_ARKit_is_starting_over(NotTrackingReason reason, bool expected)
+        {
+            Assert.AreEqual(expected, TrackingReport.IsStartingOver(reason));
+        }
+    }
 }

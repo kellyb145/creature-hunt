@@ -11,8 +11,9 @@ namespace CreatureHunt.Core
     {
         enum Room { None, Map, Fresh }
 
-        Room room = Room.None;
-        bool armed;
+        // The app starts a new AR session at launch, which is the same as a fresh scan.
+        Room room = Room.Fresh;
+        bool armed = true;
 
         public bool IsRecognized { get; private set; }
 
@@ -30,14 +31,14 @@ namespace CreatureHunt.Core
 
         /// <summary>
         /// What the session reports each frame. Tracking seen before the change does not count: after a map the session must
-        /// first be seen relocalizing, after a fresh scan it must first be seen not tracking.
+        /// first be seen starting over (initializing or relocalizing), after a fresh scan it must first be seen not tracking.
         /// </summary>
-        public void Observe(bool tracking, bool relocalizing)
+        public void Observe(bool tracking, bool startingOver)
         {
             if (!tracking)
             {
                 IsRecognized = false;
-                if (room == Room.Fresh || (room == Room.Map && relocalizing))
+                if (room == Room.Fresh || (room == Room.Map && startingOver))
                     armed = true;
                 return;
             }

@@ -8,14 +8,28 @@ namespace CreatureHunt.Tests
     public class RoomRecognitionTests
     {
         [Test]
-        public void Nothing_is_recognized_before_anything_happens()
+        public void At_launch_the_room_counts_as_a_fresh_scan()
         {
             var room = new RoomRecognition();
+            room.Observe(false, false);
+            Assert.IsFalse(room.IsRecognized, "not before tracking starts");
 
             room.Observe(true, false);
 
-            Assert.IsFalse(room.IsRecognized);
+            Assert.IsTrue(room.IsRecognized);
             Assert.AreEqual(0, room.RoomNumber);
+        }
+
+        [Test]
+        public void After_a_reset_nothing_is_recognized_until_a_scan_or_a_map()
+        {
+            var room = new RoomRecognition();
+            room.SessionReset();
+
+            room.Observe(false, false);
+            room.Observe(true, false);
+
+            Assert.IsFalse(room.IsRecognized);
         }
 
         [Test]

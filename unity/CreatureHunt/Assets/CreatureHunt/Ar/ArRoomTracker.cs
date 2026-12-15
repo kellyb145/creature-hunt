@@ -42,8 +42,8 @@ namespace CreatureHunt.Ar
         {
             XRSessionSubsystem subsystem = session != null ? session.subsystem : null;
             bool tracking = subsystem != null && subsystem.running && subsystem.trackingState == TrackingState.Tracking;
-            bool relocalizing = !tracking && subsystem != null && subsystem.notTrackingReason == NotTrackingReason.Relocalizing;
-            recognition.Observe(tracking, relocalizing);
+            bool startingOver = !tracking && subsystem != null && TrackingReport.IsStartingOver(subsystem.notTrackingReason);
+            recognition.Observe(tracking, startingOver);
         }
 
         /// <summary>Switches to this map. Gives false, and changes nothing, when iPadOS cannot use it. Never throws.</summary>
