@@ -12,6 +12,6 @@ void* CreatureHunt_sendReliable(void* self, void* nsdata)
 {
     MultipeerDelegate* delegate = (__bridge MultipeerDelegate*)self;
     NSData* data = (__bridge NSData*)nsdata;
-    NSError* error = [delegate sendToAllPeers:data withMode:MCSessionSendDataModeReliable];
+    NSError* error = [delegate sendToAllPeers:data withMode:MCSessionSendDataReliable];
     return (__bridge_retained void*)error;
 }
