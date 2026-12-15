@@ -2,6 +2,9 @@
     "name": "CreatureHunt.Editor",
     "rootNamespace": "CreatureHunt.Editor",
     "references": [
+        "CreatureHunt.Core",
+        "CreatureHunt.Ar",
+        "CreatureHunt.UI",
         "Unity.InputSystem",
         "Unity.XR.ARFoundation",
         "Unity.XR.ARSubsystems",

@@ -1,4 +1,6 @@
 using System.IO;
+using CreatureHunt.Ar;
+using CreatureHunt.UI;
 using Unity.XR.CoreUtils;
 using UnityEditor;
 using UnityEditor.SceneManagement;
@@ -18,22 +20,24 @@ namespace CreatureHunt.Editor
     public static class BareSceneBuilder
     {
         public const string ScenePath = "Assets/CreatureHunt/Scenes/BareTest.unity";
+        const string GeneratedFolder = "Assets/CreatureHunt/Generated";
 
         public static void Build(string buildSha)
         {
             Scene scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
 
-            new GameObject("AR Session", typeof(ARSession), typeof(ARInputManager));
-            AddArOrigin();
+            var sessionObject = new GameObject("AR Session", typeof(ARSession), typeof(ARInputManager));
+            XROrigin origin = AddArOrigin();
             AddLight();
-            AddScreen(buildSha);
+            Canvas canvas = AddCanvas();
+            AddBareTest(sessionObject.GetComponent<ARSession>(), origin, canvas, buildSha);
 
             Directory.CreateDirectory(Path.GetDirectoryName(ScenePath)!);
             if (!EditorSceneManager.SaveScene(scene, ScenePath))
                 throw new IOException($"Unity could not save {ScenePath}.");
         }
 
-        static void AddArOrigin()
+        static XROrigin AddArOrigin()
         {
             var originObject = new GameObject("XR Origin", typeof(XROrigin));
             var offset = new GameObject("Camera Offset");
@@ -45,8 +49,30 @@ namespace CreatureHunt.Editor
 
             ARPlaneManager planes = originObject.AddComponent<ARPlaneManager>();
             planes.requestedDetectionMode = PlaneDetectionMode.Horizontal | PlaneDetectionMode.Vertical;
+            planes.planePrefab = MakePlanePrefab();
             originObject.AddComponent<ARAnchorManager>();
             originObject.AddComponent<ARRaycastManager>();
+            return origin;
+        }
+
+        // A plane that is colored by what iPadOS says it is, with its label written on it.
+        static GameObject MakePlanePrefab()
+        {
+            Directory.CreateDirectory(GeneratedFolder);
+            string materialPath = GeneratedFolder + "/PlaneMaterial.mat";
+            var material = AssetDatabase.LoadAssetAtPath<Material>(materialPath);
+            if (material == null)
+            {
+                material = new Material(Shader.Find("Sprites/Default")) { name = "PlaneMaterial" };
+                AssetDatabase.CreateAsset(material, materialPath);
+            }
+
+            var plane = new GameObject("AR Plane", typeof(ARPlane), typeof(ARPlaneMeshVisualizer), typeof(MeshFilter),
+                typeof(MeshRenderer), typeof(PlaneVisualizer));
+            plane.GetComponent<MeshRenderer>().sharedMaterial = material;
+            GameObject prefab = PrefabUtility.SaveAsPrefabAsset(plane, GeneratedFolder + "/ARPlane.prefab");
+            Object.DestroyImmediate(plane);
+            return prefab;
         }
 
         // Same values as Unity's own "XR Origin (Mobile AR)" menu item, which cannot be called from code.
@@ -80,32 +106,47 @@ namespace CreatureHunt.Editor
             lightObject.transform.rotation = Quaternion.Euler(50f, -30f, 0f);
         }
 
-        static void AddScreen(string buildSha)
+        static Canvas AddCanvas()
         {
             new GameObject("Event System", typeof(EventSystem), typeof(InputSystemUIInputModule));
 
+            // One canvas unit is one screen pixel: the layout is worked out in pixels from the iPad's safe area.
             var canvasObject = new GameObject("Screen", typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
-            canvasObject.GetComponent<Canvas>().renderMode = RenderMode.ScreenSpaceOverlay;
+            Canvas canvas = canvasObject.GetComponent<Canvas>();
+            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
             CanvasScaler scaler = canvasObject.GetComponent<CanvasScaler>();
-            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-            scaler.referenceResolution = new Vector2(1180f, 820f);
-            scaler.matchWidthOrHeight = 0.5f;
+            scaler.uiScaleMode = CanvasScaler.ScaleMode.ConstantPixelSize;
+            scaler.scaleFactor = 1f;
+            return canvas;
+        }
 
-            var labelObject = new GameObject("Build Label", typeof(Text), typeof(Outline));
-            labelObject.transform.SetParent(canvasObject.transform, false);
-            Text label = labelObject.GetComponent<Text>();
-            label.text = $"Build {buildSha}";
-            label.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-            label.fontSize = 26;
-            label.alignment = TextAnchor.LowerLeft;
-            label.color = Color.white;
-            label.raycastTarget = false;
-            labelObject.GetComponent<Outline>().effectColor = Color.black;
+        static void AddBareTest(ARSession session, XROrigin origin, Canvas canvas, string buildSha)
+        {
+            var room = new GameObject("Bare Test", typeof(ArRoomTracker), typeof(PlaneLabels), typeof(CreatureMarker), typeof(BareTestScreen));
+            ARPlaneManager planes = origin.GetComponent<ARPlaneManager>();
+            Wire(room.GetComponent<ArRoomTracker>(), ("session", session), ("planes", planes));
+            Wire(room.GetComponent<PlaneLabels>(), ("planes", planes));
 
-            RectTransform corner = label.rectTransform;
-            corner.anchorMin = corner.anchorMax = corner.pivot = Vector2.zero;
-            corner.anchoredPosition = new Vector2(24f, 24f);
-            corner.sizeDelta = new Vector2(400f, 40f);
+            var screen = room.GetComponent<BareTestScreen>();
+            Wire(screen, ("canvas", canvas), ("tracker", room.GetComponent<ArRoomTracker>()),
+                ("planeLabels", room.GetComponent<PlaneLabels>()), ("marker", room.GetComponent<CreatureMarker>()),
+                ("raycasts", origin.GetComponent<ARRaycastManager>()), ("origin", origin));
+            var serialized = new SerializedObject(screen);
+            serialized.FindProperty("buildSha").stringValue = buildSha;
+            serialized.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        // The screen's parts are private serialized fields, so they are set the way the Inspector would set them.
+        static void Wire(Object target, params (string field, Object value)[] fields)
+        {
+            var serialized = new SerializedObject(target);
+            foreach ((string field, Object value) in fields)
+            {
+                SerializedProperty property = serialized.FindProperty(field)
+                    ?? throw new System.InvalidOperationException($"{target.GetType().Name} has no field '{field}'.");
+                property.objectReferenceValue = value;
+            }
+            serialized.ApplyModifiedPropertiesWithoutUndo();
         }
     }
 }

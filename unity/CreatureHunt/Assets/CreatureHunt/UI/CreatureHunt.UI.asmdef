@@ -1,6 +1,13 @@
 {
     "name": "CreatureHunt.UI",
     "rootNamespace": "CreatureHunt.UI",
-    "references": ["UnityEngine.UI"],
+    "references": [
+        "CreatureHunt.Core",
+        "CreatureHunt.Ar",
+        "UnityEngine.UI",
+        "Unity.XR.ARFoundation",
+        "Unity.XR.ARSubsystems",
+        "Unity.XR.CoreUtils"
+    ],
     "autoReferenced": true
 }

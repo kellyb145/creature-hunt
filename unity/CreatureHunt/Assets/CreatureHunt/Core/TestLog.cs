@@ -72,8 +72,12 @@ namespace CreatureHunt.Core
         readonly List<SaveEntry> saves = new();
         readonly List<KeyValuePair<string, int>> furniture = new();
 
+        /// <summary>Goes up with every change, so a screen can tell when the log needs saving again.</summary>
+        public int Changes { get; private set; }
+
         public void AddOffset(string device, double secondsSinceLineUp, float meters)
         {
+            Changes++;
             offsets.Add(new Offset(RequireText(device, nameof(device)), secondsSinceLineUp, meters));
         }
 
@@ -85,11 +89,13 @@ namespace CreatureHunt.Core
 
         public void AddReopen(string device, double roomAgeHours, double seconds, bool recognized)
         {
+            Changes++;
             reopenings.Add(new Reopening(RequireText(device, nameof(device)), roomAgeHours, seconds, recognized));
         }
 
         public void AddSave(string device, int saveCount, int planeCount, int mapBytes)
         {
+            Changes++;
             saves.Add(new SaveEntry(RequireText(device, nameof(device)), saveCount, planeCount, mapBytes));
         }
 
@@ -97,6 +103,7 @@ namespace CreatureHunt.Core
         public void SetFurniture(string label, int count)
         {
             RequireText(label, nameof(label));
+            Changes++;
             int index = furniture.FindIndex(entry => entry.Key == label);
             var entry = new KeyValuePair<string, int>(label, count);
             if (index >= 0)
@@ -199,15 +206,19 @@ namespace CreatureHunt.Core
         }
 
         /// <summary>Reads a log written by ToBytes. Anything unreadable, including null, gives an empty log.</summary>
-        public static TestLog FromBytes(byte[] data)
+        public static TestLog FromBytes(byte[] data) => TryFromBytes(data, out TestLog log) ? log : new TestLog();
+
+        /// <summary>Like FromBytes, but says whether the bytes were a log at all. The log is empty when they were not.</summary>
+        public static bool TryFromBytes(byte[] data, out TestLog result)
         {
+            result = new TestLog();
             if (!Bytes.IsIntact(data))
-                return new TestLog();
+                return false;
 
             var reader = new ByteReader(data, data.Length - Bytes.HashSize);
             byte[] magic = reader.ReadBytes(Magic.Length);
             if (!reader.Ok || !magic.SequenceEqual(Magic) || reader.ReadInt() != FormatNumber)
-                return new TestLog();
+                return false;
 
             var log = new TestLog();
             int offsetCount = reader.ReadCount(4 + 8 + 4);
@@ -226,7 +237,10 @@ namespace CreatureHunt.Core
             for (int i = 0; i < furnitureCount && reader.Ok; i++)
                 log.furniture.Add(new KeyValuePair<string, int>(reader.ReadString(), reader.ReadInt()));
 
-            return reader.Ok && reader.Remaining == 0 ? log : new TestLog();
+            if (!reader.Ok || reader.Remaining != 0)
+                return false;
+            result = log;
+            return true;
         }
 
         static string RequireText(string value, string name)

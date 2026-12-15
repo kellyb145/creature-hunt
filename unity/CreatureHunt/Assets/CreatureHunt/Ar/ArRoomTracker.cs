@@ -36,6 +36,14 @@ namespace CreatureHunt.Ar
         /// <summary>True once iPadOS has mapped enough of the room to save it.</summary>
         public bool CanSave => WorldMapping.CanSave(CurrentMapping());
 
+        /// <summary>What ARKit reported at the last frame, for the status line.</summary>
+        public bool IsTracking { get; private set; }
+
+        public NotTrackingReason NotTrackingReason { get; private set; }
+
+        /// <summary>True when ARKit says the camera cannot be used, for example because it was turned off in Settings.</summary>
+        public bool CameraUnavailable => !IsTracking && NotTrackingReason == NotTrackingReason.CameraUnavailable;
+
         public int PlaneCount => planes != null ? planes.trackables.count : 0;
 
         void Update()
@@ -43,6 +51,8 @@ namespace CreatureHunt.Ar
             XRSessionSubsystem subsystem = session != null ? session.subsystem : null;
             bool tracking = subsystem != null && subsystem.running && subsystem.trackingState == TrackingState.Tracking;
             bool startingOver = !tracking && subsystem != null && TrackingReport.IsStartingOver(subsystem.notTrackingReason);
+            IsTracking = tracking;
+            NotTrackingReason = subsystem != null ? subsystem.notTrackingReason : NotTrackingReason.Unsupported;
             recognition.Observe(tracking, startingOver);
         }
 

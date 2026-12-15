@@ -13,6 +13,9 @@ namespace CreatureHunt.Ar
 
         GameObject ball;
 
+        /// <summary>Poses are in the AR session's space, which is the XR Origin's trackables parent.</summary>
+        public void SetSpace(Transform sessionSpace) => space = sessionSpace;
+
         public void Show(PoseData pose)
         {
             if (!PeerMessages.IsFinite(pose))
@@ -46,6 +49,7 @@ namespace CreatureHunt.Ar
             ball.name = "Creature";
             ball.transform.localScale = Vector3.one * Diameter;
             Destroy(ball.GetComponent<Collider>());
+            ball.GetComponent<Renderer>().material.color = new Color(1f, 0.55f, 0.1f);
             ball.SetActive(false);
         }
     }
