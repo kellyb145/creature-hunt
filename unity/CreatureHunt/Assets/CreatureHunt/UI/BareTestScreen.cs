@@ -58,6 +58,8 @@ namespace CreatureHunt.UI
 
         void Awake()
         {
+            // A locked iPad resumes ARKit from where it was, without relocalizing, so every position after that is off.
+            Screen.sleepTimeout = SleepTimeout.NeverSleep;
             logFile = new TestLogFile(Path.Combine(Application.persistentDataPath, "test-log.bin"));
             log = logFile.Load();
             savedChanges = log.Changes;
@@ -139,6 +141,7 @@ namespace CreatureHunt.UI
                 PeerOsVersion = session?.PeerOsVersion,
                 Reopen = reopen != null ? reopen.State : ReopenState.Idle,
                 IsRecognized = tracker.IsRecognized,
+                IsTracking = tracker.IsTracking,
                 CanSave = tracker.CanSave,
                 EverTogether = everTogether,
                 AimingAtSurface = aim.HasValue,

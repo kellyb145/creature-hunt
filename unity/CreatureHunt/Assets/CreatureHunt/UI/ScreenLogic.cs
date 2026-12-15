@@ -15,6 +15,7 @@ namespace CreatureHunt.UI
         public string PeerOsVersion;
         public ReopenState Reopen;
         public bool IsRecognized;
+        public bool IsTracking;
         public bool CanSave;
         public bool EverTogether;
         public bool AimingAtSurface;
@@ -50,7 +51,12 @@ namespace CreatureHunt.UI
                     return f.CameraUnavailable ? No(CameraReason) : Yes();
 
                 case ScreenButton.ReopenRoom:
-                    return f.SavedRoomExists ? Yes() : No("No saved room yet. Scan one and tap Save room first.");
+                    if (!f.SavedRoomExists) return No("No saved room yet. Scan one and tap Save room first.");
+                    // A second tap would throw away the try that is running and start its clock again.
+                    if (f.Reopen == ReopenState.Waiting) return No("Wait for this try to finish (up to 30 seconds).");
+                    // Straight after launch ARKit is still starting, and that start could be taken for finding the room.
+                    if (f.Reopen == ReopenState.Idle && !f.IsTracking) return No("Wait until the status line says ARKit: tracking.");
+                    return Yes();
 
                 case ScreenButton.SaveRoom:
                     if (f.Role == UiRole.Guest) return No("Only the first iPad saves rooms.");

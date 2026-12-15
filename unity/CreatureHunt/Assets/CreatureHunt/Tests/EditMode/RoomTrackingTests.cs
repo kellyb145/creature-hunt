@@ -56,7 +56,7 @@ namespace CreatureHunt.Tests
         }
 
         [Test]
-        public void Recognition_is_lost_while_relocalizing_after_an_interruption_and_comes_back()
+        public void Recognition_is_lost_while_relocalizing_and_comes_back()
         {
             var room = RecognizedMap();
 
@@ -64,7 +64,7 @@ namespace CreatureHunt.Tests
             Assert.IsFalse(room.IsRecognized);
             room.Observe(true, false);
             Assert.IsTrue(room.IsRecognized);
-            Assert.AreEqual(1, room.RoomNumber, "an interruption does not change the room");
+            Assert.AreEqual(1, room.RoomNumber, "relocalizing does not change the room");
         }
 
         [Test]

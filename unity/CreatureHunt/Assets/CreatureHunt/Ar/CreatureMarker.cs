@@ -13,6 +13,11 @@ namespace CreatureHunt.Ar
 
         GameObject ball;
 
+        // Never used. CreatePrimitive(Sphere) needs SphereCollider, and Unity leaves out engine classes no script names.
+#pragma warning disable CS0169
+        SphereCollider keepSphereCollider;
+#pragma warning restore CS0169
+
         /// <summary>Poses are in the AR session's space, which is the XR Origin's trackables parent.</summary>
         public void SetSpace(Transform sessionSpace) => space = sessionSpace;
 

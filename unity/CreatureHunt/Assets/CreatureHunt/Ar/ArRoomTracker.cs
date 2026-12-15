@@ -18,8 +18,12 @@ namespace CreatureHunt.Ar
     {
         [SerializeField] ARSession session;
         [SerializeField] ARPlaneManager planes;
+        [SerializeField] ARCameraManager cameraManager;
 
         readonly RoomRecognition recognition = new RoomRecognition();
+
+        // ARKit calls back on its own thread; this hands the results to Update.
+        readonly MainThreadQueue mainThread = new MainThreadQueue();
 
         public string OsVersion
         {
@@ -41,13 +45,21 @@ namespace CreatureHunt.Ar
 
         public NotTrackingReason NotTrackingReason { get; private set; }
 
-        /// <summary>True when ARKit says the camera cannot be used, for example because it was turned off in Settings.</summary>
-        public bool CameraUnavailable => !IsTracking && NotTrackingReason == NotTrackingReason.CameraUnavailable;
+        /// <summary>True when the camera may not be used, for example because it was turned off in Settings.</summary>
+        public bool CameraUnavailable
+        {
+#if UNITY_IOS && !UNITY_EDITOR
+            get => CameraCheck.IsBlocked(cameraManager != null && cameraManager.permissionGranted, Time.realtimeSinceStartupAsDouble);
+#else
+            get => false;
+#endif
+        }
 
         public int PlaneCount => planes != null ? planes.trackables.count : 0;
 
         void Update()
         {
+            mainThread.RunAll();
             XRSessionSubsystem subsystem = session != null ? session.subsystem : null;
             bool tracking = subsystem != null && subsystem.running && subsystem.trackingState == TrackingState.Tracking;
             bool startingOver = !tracking && subsystem != null && TrackingReport.IsStartingOver(subsystem.notTrackingReason);
@@ -76,6 +88,9 @@ namespace CreatureHunt.Ar
                         if (!worldMap.valid)
                             return false;
                         subsystem.ApplyWorldMap(worldMap);
+                        // Start tracking over and drop the surfaces found so far, as Apple's samples do. Otherwise old
+                        // surfaces stay in coordinates that no longer mean anything, and the dot can land on them.
+                        session.Reset();
                     }
                     finally
                     {
@@ -109,7 +124,8 @@ namespace CreatureHunt.Ar
                 onError("The AR session is not running.");
                 return;
             }
-            subsystem.GetARWorldMapAsync((status, worldMap) =>
+            // The callback comes on ARKit's thread, so everything it does waits for the main thread.
+            subsystem.GetARWorldMapAsync((status, worldMap) => mainThread.Post(() =>
             {
                 if (status != ARWorldMapRequestStatus.Success)
                 {
@@ -132,7 +148,7 @@ namespace CreatureHunt.Ar
                     worldMap.Dispose();
                 }
                 onDone(bytes);
-            });
+            }));
 #else
             onError("Rooms can only be saved on an iPad.");
 #endif

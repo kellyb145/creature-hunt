@@ -15,10 +15,17 @@ It takes two sittings:
 
 Do not update iPadOS on either iPad between now and Day 2. The two iPads must have the same version to work together.
 
+**On Day 1, from Scan until the last Measure, keep both iPads in Creature Hunt.** The app keeps the screens on, but if
+either iPad locks, goes to the Home Screen, or takes a call or FaceTime, the positions afterwards can be off without any
+sign of it. If that happens, start Day 1 again from **Scan and save the room**.
+
+If you ever do Day 1 again, first delete Creature Hunt from both iPads and install it again, so that old readings are
+not mixed in with the new ones.
+
 ## What is on the screen
 
 - **Buttons:** Scan, Save room, Reopen room, Host, Join, Place creature, Measure, Results. A grey button cannot be used yet, and a grey line near the bottom says why.
-- **The dot** in the middle is where the iPad is aiming.
+- **The dot** in the middle is where the iPad is aiming. It is green on a surface and red when it is not on one.
 - **Yellow text** at the top is a message or a problem.
 - **The white line** at the very bottom is the status, for example `ARKit: tracking | Shared: Together | Room 1 | Peers 1 | Build 64534f6`.
 - **Flat surfaces** the iPad has found are colored, with a word on them.
@@ -53,22 +60,30 @@ Do this once for each iPad.
 
 1. On the first iPad, tap **Host**.
 2. On the second iPad, tap **Join**.
-3. On both iPads, tap **Allow** when it asks to find devices on your local network.
+3. On both iPads, tap **Allow** when it asks to find devices on your local network. Until both have done this, the first
+   iPad may show `Can't find the other iPad...`. That is expected. It only matters if it is still there 30 seconds after
+   both have tapped **Allow**.
 4. Stand side by side near the X, both iPads pointing at the same part of the room.
-5. Watch the status line on the second iPad. It goes `WaitingForMap`, then `LiningUp`, then `Together`. Lining up can take a minute. Point it slowly at the places the first iPad scanned.
-6. When both say `Shared: Together`, **start a 6-minute timer** on your phone.
+5. Watch the status lines. The first iPad goes `Connecting`, `SendingMap`, `LiningUp`, then `Together`. The second goes
+   `WaitingForMap`, `LiningUp`, then `Together`. Lining up can take a minute. Point the second iPad slowly at the places
+   the first iPad scanned.
+6. When both say `Shared: Together`, **start a 6-minute timer** on your phone. Do not tap **Host** or **Join** again from
+   now on. It would start the count over.
 
 ## Day 1: place and measure (both iPads)
 
 1. On the first iPad, put the dot exactly on the center of the X and tap **Place creature**. An orange ball appears on the X.
 2. Look at the second iPad: the ball should be on the X there too.
-3. On each iPad, put the dot on the center of the X and tap **Measure**. The yellow text says how many centimeters it measured.
+3. On each iPad, put the dot on the center of the X and tap **Measure**. The yellow text says how many centimeters it
+   measured. Only tap **Measure** when aiming at the X. If you tap it by mistake, tell Claude, because every reading
+   counts.
 4. Walk around the room with both iPads for the rest of the 6 minutes, at a normal pace. Look under and behind things.
 5. When the timer goes off, come back to the X. On each iPad, aim at the center of the X again and tap **Measure** again.
 
 ## Day 1: surfaces and saving again
 
-1. Walk past a table, a chair, the couch and a wall with the first iPad. Note the word on each colored surface. It may say `other` for everything, because neither iPad has the depth sensor that tells furniture apart. That is expected.
+1. Walk past a table, a chair, the couch and a wall with the first iPad. Note the word on each colored surface:
+   `floor`, `table`, `seat`, `wall` or `other`.
 2. On the first iPad, tap **Save room** again. The yellow text should now say `save 2`.
 
 ## Day 1: results (both iPads)
@@ -84,9 +99,11 @@ Do this once for each iPad.
 At least 8 hours later, within 7 days, in similar light. Do these steps 5 times:
 
 1. Stand near the X and open **Creature Hunt**.
-2. Tap **Reopen room** and look around where you scanned on Day 1.
-3. Wait until the status line says `ARKit: tracking`, or until 30 seconds have passed. Note whether the orange ball came back on the X.
-4. Close the app fully: swipe up from the bottom edge and stop in the middle, then swipe Creature Hunt up and away.
+2. Wait until the status line says `ARKit: tracking`. **Reopen room** stays grey until then.
+3. Tap **Reopen room** and look around where you scanned on Day 1.
+4. Wait until the orange ball appears, or until the yellow `This room doesn't look familiar...` message appears. That
+   takes up to 30 seconds. Only then does the try count. Note whether the ball is on the X.
+5. Close the app fully: swipe up from the bottom edge and stop in the middle, then swipe Creature Hunt up and away.
 
 Then open the app once more, tap **Results** and take a screenshot.
 
@@ -106,7 +123,8 @@ To get screenshots to the PC, email them to yourself or use whatever you usually
 
 | What you see | Try this |
 |---|---|
-| `Can't find the other iPad...` | Settings, **Apps**, **Creature Hunt**, turn **Local Network** on, on both iPads. Then close the app fully on both and start again from Host and Join |
+| `Can't find the other iPad...`, still there 30 seconds after both tapped Allow | Settings, **Apps**, **Creature Hunt**, turn **Local Network** on, on both iPads. Then close the app fully on both and start Day 1 again from **Scan and save the room** |
+| `Creature Hunt can't see...` or a black screen | Settings, **Apps**, **Creature Hunt**, turn **Camera** on, then close the app fully and open it again |
 | `Both iPads chose Host...` or `Both iPads chose Join...` | Do what it says |
 | `These iPads have different iPadOS versions...` | Stop and tell Claude |
 | The second iPad stays on `LiningUp` | Stand where the first iPad started, then point slowly at the same walls and furniture |

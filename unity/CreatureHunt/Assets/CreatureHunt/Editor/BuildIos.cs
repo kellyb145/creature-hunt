@@ -46,6 +46,7 @@ namespace CreatureHunt.Editor
                 throw new BuildFailedException($"Export {report.summary.result}, {report.summary.totalErrors} errors.");
 
             RequireArKitIn(output);
+            RequireEngineClassesIn(output);
             FinishInfoPlist(Path.Combine(output, "Info.plist"), sha);
             Debug.Log($"Creature Hunt {sha} exported to {output}");
         }
@@ -123,6 +124,21 @@ namespace CreatureHunt.Editor
             if (Directory.GetFiles(libraries, "libUnityARKit.a", SearchOption.AllDirectories).Length == 0)
                 throw new BuildFailedException(
                     $"The export has no ARKit in it. Check that {ArKitDefine} is in the iOS scripting defines, then export again.");
+        }
+
+        // Unity leaves out engine classes no script names. CreatePrimitive(Sphere) needs SphereCollider, and without it
+        // the creature may never appear on the iPad, though the export reports success.
+        static readonly string[] NeededEngineClasses = { "SphereCollider", "MeshFilter", "MeshRenderer" };
+
+        static void RequireEngineClassesIn(string output)
+        {
+            string[] found = Directory.GetFiles(output, "UnityClassRegistration.cpp", SearchOption.AllDirectories);
+            if (found.Length == 0)
+                throw new BuildFailedException("The export has no UnityClassRegistration.cpp to check.");
+            string registered = File.ReadAllText(found[0]);
+            List<string> missing = NeededEngineClasses.Where(name => !registered.Contains("RegisterUnityClass<" + name + ">")).ToList();
+            if (missing.Count > 0)
+                throw new BuildFailedException($"The export left out engine classes the app needs: {string.Join(", ", missing)}.");
         }
 
         static void FinishInfoPlist(string path, string sha)

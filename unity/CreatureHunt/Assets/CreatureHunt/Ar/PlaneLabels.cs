@@ -5,7 +5,7 @@ using UnityEngine.XR.ARSubsystems;
 
 namespace CreatureHunt.Ar
 {
-    /// <summary>Counts the planes ARKit has found, by what iPadOS thinks they are. Only the iPads with a LiDAR scanner say.</summary>
+    /// <summary>Counts the planes ARKit has found, by what iPadOS thinks they are. iPads with an A12 chip or newer say; both test iPads do.</summary>
     public sealed class PlaneLabels : MonoBehaviour
     {
         public const string Floor = "floor";

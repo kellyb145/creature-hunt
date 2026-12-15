@@ -124,7 +124,8 @@ namespace CreatureHunt.Editor
         {
             var room = new GameObject("Bare Test", typeof(ArRoomTracker), typeof(PlaneLabels), typeof(CreatureMarker), typeof(BareTestScreen));
             ARPlaneManager planes = origin.GetComponent<ARPlaneManager>();
-            Wire(room.GetComponent<ArRoomTracker>(), ("session", session), ("planes", planes));
+            Wire(room.GetComponent<ArRoomTracker>(), ("session", session), ("planes", planes),
+                ("cameraManager", origin.Camera.GetComponent<ARCameraManager>()));
             Wire(room.GetComponent<PlaneLabels>(), ("planes", planes));
 
             var screen = room.GetComponent<BareTestScreen>();

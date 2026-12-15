@@ -144,7 +144,7 @@ namespace CreatureHunt.Tests
     {
         static ScreenFacts Ready() => new ScreenFacts
         {
-            Role = UiRole.None, State = SharedState.Idle, IsRecognized = true, CanSave = true,
+            Role = UiRole.None, State = SharedState.Idle, IsRecognized = true, IsTracking = true, CanSave = true,
             AimingAtSurface = true, SavedRoomExists = true,
         };
 
