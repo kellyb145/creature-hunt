@@ -27,7 +27,7 @@ not mixed in with the new ones.
 - **Buttons:** Scan, Save room, Reopen room, Host, Join, Place creature, Measure, Results. A grey button cannot be used yet, and a grey line near the bottom says why.
 - **The dot** in the middle is where the iPad is aiming. It is green on a surface and red when it is not on one.
 - **Yellow text** at the top is a message or a problem.
-- **The white line** at the very bottom is the status, for example `ARKit: tracking | Shared: Together | Room 1 | Peers 1 | Build 64534f6`.
+- **The white line** at the very bottom is the status, for example `ARKit: tracking | Shared: Together | Room 1 | Peers 1 | Build f0e72b1`.
 - **Flat surfaces** the iPad has found are colored, with a word on them.
 
 ## Before you start
@@ -48,7 +48,7 @@ Do this once for each iPad.
 4. Drag **CreatureHunt.ipa** onto the big **IPA** box.
 5. Use the same Apple account as before, then click **Start**, and wait until it says it is done. It replaces the earlier Creature Hunt.
 6. On the iPad, open **Creature Hunt**, hold it sideways, and tap **Allow** for the camera.
-7. Check that the status line ends in **Build 64534f6**.
+7. Check that the status line ends in **Build f0e72b1**.
 
 ## Day 1: scan and save the room (first iPad)
 
