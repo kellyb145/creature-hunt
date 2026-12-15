@@ -1,0 +1,12 @@
+{
+    "name": "CreatureHunt.Ar",
+    "rootNamespace": "CreatureHunt.Ar",
+    "references": [
+        "CreatureHunt.Core",
+        "Unity.XR.ARFoundation",
+        "Unity.XR.ARSubsystems",
+        "Unity.XR.ARKit",
+        "Unity.XR.Samples.Multipeer"
+    ],
+    "autoReferenced": true
+}
