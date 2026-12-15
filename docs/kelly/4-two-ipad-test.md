@@ -28,6 +28,8 @@ Do not update iPadOS on either iPad between now and Day 2. The two iPads must ha
 1. Stick a masking tape **X** on the floor near the middle of the room, about a foot across. A rug or a floor with a pattern works better than a plain shiny floor.
 2. Turn on the lights you normally use in that room.
 3. The **first iPad** is the iPad A16. It saves the room and is in charge. The iPad 9th gen is the **second iPad**.
+4. On the first iPad, open Settings, **Privacy & Security**, **App Privacy Report**, and tap **Turn On App Privacy Report**.
+   This shows afterwards whether Creature Hunt talked to anything besides the other iPad.
 
 ## Day 1: install on both iPads
 
@@ -94,6 +96,8 @@ Then open the app once more, tap **Results** and take a screenshot.
 - whether the orange ball sat on the X on both iPads on Day 1, and after each reopen on Day 2
 - the words you saw on the table, chair, couch and wall
 - any yellow message, word for word
+- on the first iPad after Day 1: Settings, **Privacy & Security**, **App Privacy Report**. Is **Creature Hunt** listed
+  under network activity, and if so, which addresses? It should not be there at all.
 - anything odd, such as stutters, the app closing, or a button that stayed grey with a reason that made no sense
 
 To get screenshots to the PC, email them to yourself or use whatever you usually use, then drag them into this chat.
