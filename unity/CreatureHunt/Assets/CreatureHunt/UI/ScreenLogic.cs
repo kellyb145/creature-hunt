@@ -152,7 +152,7 @@ namespace CreatureHunt.UI
         }
     }
 
-    /// <summary>The small line for the bare test: what ARKit and the pairing report right now, for Kelly's screenshots.</summary>
+    /// <summary>The small line for the bare test: what ARKit and the pairing report right now, for the tester's screenshots.</summary>
     public static class StatusLine
     {
         public static string Format(bool tracking, string notTrackingReason, SharedState? state, int roomNumber, int peers)

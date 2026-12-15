@@ -3,7 +3,7 @@ using UnityEngine.XR.ARFoundation;
 
 namespace CreatureHunt.Ar
 {
-    /// <summary>Colors a plane by what iPadOS thinks it is and writes the label on it, so Kelly can see what was recognized.</summary>
+    /// <summary>Colors a plane by what iPadOS thinks it is and writes the label on it, so the tester can see what was recognized.</summary>
     [RequireComponent(typeof(ARPlane), typeof(MeshRenderer))]
     public sealed class PlaneVisualizer : MonoBehaviour
     {
