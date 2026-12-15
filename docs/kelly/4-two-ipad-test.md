@@ -1,0 +1,111 @@
+# Guide 4: the two-iPad test
+
+This checks the three things the whole game depends on:
+
+- Both iPads see the creature in the same real spot.
+- A saved room opens again on another day.
+- A room can be saved again with more in it.
+
+There are still no real creatures. The creature is an orange ball.
+
+It takes two sittings:
+
+- **Day 1:** about 30 minutes, with both iPads.
+- **Day 2:** about 15 minutes, with one iPad, at least 8 hours later and within 7 days. Choose a time when the light is like Day 1.
+
+Do not update iPadOS on either iPad between now and Day 2. The two iPads must have the same version to work together.
+
+## What is on the screen
+
+- **Buttons:** Scan, Save room, Reopen room, Host, Join, Place creature, Measure, Results. A grey button cannot be used yet, and a grey line near the bottom says why.
+- **The dot** in the middle is where the iPad is aiming.
+- **Yellow text** at the top is a message or a problem.
+- **The white line** at the very bottom is the status, for example `ARKit: tracking | Shared: Together | Room 1 | Peers 1 | Build 64534f6`.
+- **Flat surfaces** the iPad has found are colored, with a word on them.
+
+## Before you start
+
+1. Stick a masking tape **X** on the floor near the middle of the room, about a foot across. A rug or a floor with a pattern works better than a plain shiny floor.
+2. Turn on the lights you normally use in that room.
+3. The **first iPad** is the iPad A16. It saves the room and is in charge. The iPad 9th gen is the **second iPad**.
+
+## Day 1: install on both iPads
+
+Do this once for each iPad.
+
+1. Plug the iPad into the PC and unlock it.
+2. Open **Sideloadly** and check that the iPad is listed at the top.
+3. In File Explorer, open `C:\AI projects\creature-hunt\build`.
+4. Drag **CreatureHunt.ipa** onto the big **IPA** box.
+5. Use the same Apple account as before, then click **Start**, and wait until it says it is done. It replaces the earlier Creature Hunt.
+6. On the iPad, open **Creature Hunt**, hold it sideways, and tap **Allow** for the camera.
+7. Check that the status line ends in **Build 64534f6**.
+
+## Day 1: scan and save the room (first iPad)
+
+1. Stand on the X, holding the first iPad, and tap **Scan**.
+2. Walk slowly around the room for about a minute. Point the iPad at the floor, the furniture and the walls. Colored surfaces appear as it finds them.
+3. When **Save room** stops being grey, tap it. The yellow text says `Saved room (save 1, ...)`.
+
+## Day 1: join the iPads (both iPads)
+
+1. On the first iPad, tap **Host**.
+2. On the second iPad, tap **Join**.
+3. On both iPads, tap **Allow** when it asks to find devices on your local network.
+4. Stand side by side near the X, both iPads pointing at the same part of the room.
+5. Watch the status line on the second iPad. It goes `WaitingForMap`, then `LiningUp`, then `Together`. Lining up can take a minute. Point it slowly at the places the first iPad scanned.
+6. When both say `Shared: Together`, **start a 6-minute timer** on your phone.
+
+## Day 1: place and measure (both iPads)
+
+1. On the first iPad, put the dot exactly on the center of the X and tap **Place creature**. An orange ball appears on the X.
+2. Look at the second iPad: the ball should be on the X there too.
+3. On each iPad, put the dot on the center of the X and tap **Measure**. The yellow text says how many centimeters it measured.
+4. Walk around the room with both iPads for the rest of the 6 minutes, at a normal pace. Look under and behind things.
+5. When the timer goes off, come back to the X. On each iPad, aim at the center of the X again and tap **Measure** again.
+
+## Day 1: surfaces and saving again
+
+1. Walk past a table, a chair, the couch and a wall with the first iPad. Note the word on each colored surface. It may say `other` for everything, because neither iPad has the depth sensor that tells furniture apart. That is expected.
+2. On the first iPad, tap **Save room** again. The yellow text should now say `save 2`.
+
+## Day 1: results (both iPads)
+
+1. On each iPad, tap **Results**, then take a screenshot:
+   - **First iPad (A16):** press the top button and a volume button together.
+   - **Second iPad (9th gen):** press the top button and the Home button together.
+2. If the text goes past the bottom, scroll and take another screenshot.
+3. Tap **Close**.
+
+## Day 2: reopen the room (first iPad only)
+
+At least 8 hours later, within 7 days, in similar light. Do these steps 5 times:
+
+1. Stand near the X and open **Creature Hunt**.
+2. Tap **Reopen room** and look around where you scanned on Day 1.
+3. Wait until the status line says `ARKit: tracking`, or until 30 seconds have passed. Note whether the orange ball came back on the X.
+4. Close the app fully: swipe up from the bottom edge and stop in the middle, then swipe Creature Hunt up and away.
+
+Then open the app once more, tap **Results** and take a screenshot.
+
+## What to tell Claude
+
+- the **Results** screenshots: Day 1 from both iPads, Day 2 from the first iPad
+- whether the orange ball sat on the X on both iPads on Day 1, and after each reopen on Day 2
+- the words you saw on the table, chair, couch and wall
+- any yellow message, word for word
+- anything odd, such as stutters, the app closing, or a button that stayed grey with a reason that made no sense
+
+To get screenshots to the PC, email them to yourself or use whatever you usually use, then drag them into this chat.
+
+## If something goes wrong
+
+| What you see | Try this |
+|---|---|
+| `Can't find the other iPad...` | Settings, **Apps**, **Creature Hunt**, turn **Local Network** on, on both iPads. Then close the app fully on both and start again from Host and Join |
+| `Both iPads chose Host...` or `Both iPads chose Join...` | Do what it says |
+| `These iPads have different iPadOS versions...` | Stop and tell Claude |
+| The second iPad stays on `LiningUp` | Stand where the first iPad started, then point slowly at the same walls and furniture |
+| `This room doesn't look familiar...` on Day 2 | That counts as a try. Close the app fully and do the next try |
+| "Untrusted Developer" | Settings, **General**, **VPN & Device Management**, tap the account, tap **Trust** |
+| "maximum number of installed apps" | A free account allows 3 of these apps per iPad. Delete one you do not need |
