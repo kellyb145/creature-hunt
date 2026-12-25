@@ -37,6 +37,10 @@ namespace CreatureHunt.UI
         public PixelRect Message;
         public PixelRect Why;
         public PixelRect Status;
+
+        /// <summary>The small button to the game, in the top right corner.</summary>
+        public PixelRect Back;
+
         public float ButtonFontSize;
         public float MessageFontSize;
         public float SmallFontSize;
@@ -77,13 +81,15 @@ namespace CreatureHunt.UI
             float statusY = highRow + buttonHeight + gap;
             float whyY = statusY + lineHeight;
             float messageHeight = 0.12f * unit;
+            float backWidth = 0.2f * unit, backHeight = 0.07f * unit;
 
             return new ScreenLayoutResult
             {
                 Buttons = buttons,
                 Status = new PixelRect(area.X + margin, statusY, width, lineHeight),
                 Why = new PixelRect(area.X + margin, whyY, width, 2 * lineHeight),
-                Message = new PixelRect(area.X + margin, area.Top - margin - messageHeight, width, messageHeight),
+                Message = new PixelRect(area.X + margin, area.Top - margin - messageHeight, width - backWidth - gap, messageHeight),
+                Back = new PixelRect(area.Right - margin - backWidth, area.Top - margin - backHeight, backWidth, backHeight),
                 ButtonFontSize = buttonHeight * 0.26f,
                 MessageFontSize = 0.03f * unit,
                 SmallFontSize = 0.022f * unit,

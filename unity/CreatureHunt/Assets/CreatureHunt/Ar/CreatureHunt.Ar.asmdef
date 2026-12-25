@@ -3,9 +3,11 @@
     "rootNamespace": "CreatureHunt.Ar",
     "references": [
         "CreatureHunt.Core",
+        "CreatureHunt.Game",
         "Unity.XR.ARFoundation",
         "Unity.XR.ARSubsystems",
         "Unity.XR.ARKit",
+        "Unity.XR.CoreUtils",
         "Unity.XR.Samples.Multipeer"
     ],
     "includePlatforms": ["Editor", "iOS"],

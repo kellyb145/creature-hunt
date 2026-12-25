@@ -25,6 +25,9 @@ namespace CreatureHunt.Editor
         const string ShaVariable = "CREATURE_HUNT_SHA";
         const int Arm64 = 1;
 
+        /// <summary>The app starts in the first one.</summary>
+        public static readonly string[] ScenesInBuild = { HuntSceneBuilder.ScenePath, BareSceneBuilder.ScenePath };
+
         public static void Export()
         {
             string sha = Environment.GetEnvironmentVariable(ShaVariable) ?? "";
@@ -33,11 +36,12 @@ namespace CreatureHunt.Editor
 
             Configure();
             BareSceneBuilder.Build(sha);
+            HuntSceneBuilder.Build(sha);
 
             string output = Path.GetFullPath(Path.Combine(Application.dataPath, "../../../build/ios"));
             BuildReport report = BuildPipeline.BuildPlayer(new BuildPlayerOptions
             {
-                scenes = new[] { BareSceneBuilder.ScenePath },
+                scenes = ScenesInBuild,
                 locationPathName = output,
                 target = BuildTarget.iOS,
                 options = BuildOptions.None,

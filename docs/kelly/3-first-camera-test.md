@@ -8,11 +8,13 @@ orange ball for now). It takes about 5 minutes. Use the **iPad A16**, because Gu
 1. Plug the iPad into the PC and unlock it.
 2. Open **Sideloadly** and check that the iPad is listed at the top.
 3. In File Explorer, open `C:\AI projects\creature-hunt\build`.
-4. Drag **CreatureHunt.ipa** onto the big **IPA** box. It is a different file from InstallTest.ipa.
+4. Drag **CreatureHunt-f0e72b1.ipa** onto the big **IPA** box. It is a different file from InstallTest.ipa.
 5. Use the same Apple account as before, then click **Start**.
 6. Wait until it says it is done.
 
 ## Try it
+
+If you see a small gear in the top right corner, you have a newer version. Hold the gear for 3 seconds, and the test screen opens.
 
 1. On the iPad, open **Creature Hunt** and hold it sideways. You may see a Unity logo first.
 2. When it asks to use the camera, tap **Allow**. You should see the room live.

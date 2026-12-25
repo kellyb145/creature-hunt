@@ -3,6 +3,7 @@
     "rootNamespace": "CreatureHunt.UI",
     "references": [
         "CreatureHunt.Core",
+        "CreatureHunt.Game",
         "CreatureHunt.Ar",
         "UnityEngine.UI",
         "Unity.XR.ARFoundation",

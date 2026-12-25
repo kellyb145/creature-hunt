@@ -26,10 +26,13 @@ namespace CreatureHunt.Pretend
         [SerializeField] PretendRoom room;
         [SerializeField] HuntDirector director;
         [SerializeField] PretendWalker walker;
+        [SerializeField] TestScreenDoor door;
 
         string folder;
         RobotPlayer robot;
         Mouse mouse;
+        Touchscreen finger;
+        int touches;
         bool fromAbove;
         bool failed;
 
@@ -136,8 +139,11 @@ namespace CreatureHunt.Pretend
             director.NewGame(7);
             robot = new RobotPlayer(Game, practice, taps: false, pressesButtons: false);
             yield return null;
+            yield return null;
+            yield return Save(name + "-start");
+            yield return TryGear(name);
 
-            yield return Click(director.LevelButton.TransformPoint(director.LevelButton.rect.center));
+            yield return Click(Middle(director.LevelButton));
             Check(Game.Level == Level.Medium, name + ": the level button did nothing");
             yield return PressMain();
             Check(Game.Phase == GamePhase.Scanning, name + ": the scan button did nothing");
@@ -149,12 +155,17 @@ namespace CreatureHunt.Pretend
             Check(!Game.IsSumRight && !Game.CanAnswerSum, name + ": a wrong answer was taken");
             yield return Save(name + "-0b-wrong-answer");
             yield return Until(() => Game.CanAnswerSum, name + ": no second try after a wrong answer");
-            yield return Answer(Game.Sum.Product);
+            // From here a finger, as on the iPad.
+            finger = InputSystem.AddDevice<Touchscreen>("Robot finger");
+            yield return new WaitForSeconds(0.2f);
+            yield return Touch(Middle(director.AnswerButton(Game.Sum.Product)), 0);
             Check(Game.IsSumRight, name + ": the right answer did nothing");
             yield return Save(name + "-0c-right-answer");
-            yield return Hold(director.ApproveButton.TransformPoint(director.ApproveButton.rect.center), 1.5f);
+            yield return Hold(Middle(director.ApproveButton), 1.5f);
             Check(Game.Phase == GamePhase.Approving && Game.Round == null, name + ": 1.5 seconds were enough to approve");
-            yield return Hold(director.ApproveButton.TransformPoint(director.ApproveButton.rect.center), 2.2f);
+            yield return Touch(Middle(director.ApproveButton), 1.5f);
+            Check(Game.Phase == GamePhase.Approving && Game.Round == null, name + ": 1.5 seconds of a finger were enough to approve");
+            yield return Touch(Middle(director.ApproveButton), 2.2f);
             Check(Game.Phase == GamePhase.Hunting, name + ": holding the approve button did nothing");
 
             for (int tries = 0; Game.Phase == GamePhase.Hunting && tries < 20; tries++)
@@ -177,6 +188,17 @@ namespace CreatureHunt.Pretend
             Check(Game.Phase == GamePhase.Hunting, name + ": play again did nothing");
             yield return Save(name + "-2-played-again");
             robot = null;
+        }
+
+        // There is no test screen on the PC, so all that can be seen is that it was asked for.
+        IEnumerator TryGear(string name)
+        {
+            AppScreens.TestScreenWasLast = false;
+            yield return Hold(Middle(door.Gear), 2.5f);
+            Check(!AppScreens.TestScreenWasLast, name + ": 2.5 seconds on the gear were enough");
+            yield return Hold(Middle(door.Gear), 3.2f);
+            Check(AppScreens.TestScreenWasLast, name + ": holding the gear did nothing");
+            AppScreens.TestScreenWasLast = false;
         }
 
         // The keys and the right mouse button, as a person uses them.
@@ -222,9 +244,11 @@ namespace CreatureHunt.Pretend
             walker.enabled = false;
         }
 
-        IEnumerator Answer(int answer) => Click(director.AnswerButton(answer).TransformPoint(director.AnswerButton(answer).rect.center));
+        IEnumerator Answer(int answer) => Click(Middle(director.AnswerButton(answer)));
 
-        IEnumerator PressMain() => Click(director.MainButton.TransformPoint(director.MainButton.rect.center));
+        IEnumerator PressMain() => Click(Middle(director.MainButton));
+
+        static Vector2 Middle(RectTransform button) => button.TransformPoint(button.rect.center);
 
         IEnumerator Click(Vector2 at) => Hold(at, 0);
 
@@ -238,6 +262,18 @@ namespace CreatureHunt.Pretend
                 yield return new WaitForSeconds(seconds);
             yield return null;
             InputSystem.QueueStateEvent(mouse, new MouseState { position = at });
+            yield return null;
+            yield return null;
+        }
+
+        IEnumerator Touch(Vector2 at, float seconds)
+        {
+            InputSystem.QueueStateEvent(finger, new TouchState { touchId = ++touches, phase = UnityEngine.InputSystem.TouchPhase.Began, position = at });
+            yield return null;
+            yield return null;
+            if (seconds > 0)
+                yield return new WaitForSeconds(seconds);
+            InputSystem.QueueStateEvent(finger, new TouchState { touchId = touches, phase = UnityEngine.InputSystem.TouchPhase.Ended, position = at });
             yield return null;
             yield return null;
         }

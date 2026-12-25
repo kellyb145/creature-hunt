@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using CreatureHunt.Game;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -9,6 +10,7 @@ namespace CreatureHunt.UI
     public sealed class ScreenUi
     {
         static readonly Color ButtonColor = new Color(0.15f, 0.45f, 0.8f, 0.95f);
+        const float SecondsToGoBack = 1;
         static readonly Color GreyedColor = new Color(0.3f, 0.3f, 0.3f, 0.7f);
 
         readonly Dictionary<ScreenButton, Button> buttons = new Dictionary<ScreenButton, Button>();
@@ -21,11 +23,12 @@ namespace CreatureHunt.UI
         GameObject results;
         Text resultsText;
         Button closeResults;
+        RectTransform back;
         ScrollRect resultsScroll;
 
         public bool ResultsOpen => results.activeSelf;
 
-        public static ScreenUi Build(Transform canvas, Action<ScreenButton> onPressed, Action onCloseResults)
+        public static ScreenUi Build(Transform canvas, Action<ScreenButton> onPressed, Action onCloseResults, Action onBackToGame)
         {
             var ui = new ScreenUi();
             foreach (ScreenButton button in Enum.GetValues(typeof(ScreenButton)))
@@ -45,6 +48,7 @@ namespace CreatureHunt.UI
             dotRect.anchorMin = dotRect.anchorMax = dotRect.pivot = new Vector2(0.5f, 0.5f);
             dotRect.anchoredPosition = Vector2.zero;
 
+            ui.AddBack(canvas, onBackToGame);
             ui.BuildResults(canvas, onCloseResults);
             return ui;
         }
@@ -62,6 +66,8 @@ namespace CreatureHunt.UI
             why.fontSize = Mathf.RoundToInt(layout.SmallFontSize);
             Place(status.rectTransform, layout.Status);
             status.fontSize = Mathf.RoundToInt(layout.SmallFontSize);
+            Place(back, layout.Back);
+            back.GetComponentInChildren<Text>().fontSize = Mathf.RoundToInt(layout.SmallFontSize);
             dot.rectTransform.sizeDelta = Vector2.one * Mathf.Max(14f, 0.014f * unit);
             resultsText.fontSize = Mathf.RoundToInt(layout.SmallFontSize * 1.2f);
             closeResults.GetComponentInChildren<Text>().fontSize = Mathf.RoundToInt(layout.ButtonFontSize);
@@ -136,6 +142,19 @@ namespace CreatureHunt.UI
 
             buttons[which] = button;
             buttonTexts[which] = label;
+        }
+
+        // Held and not tapped, because leaving this screen in the middle of a test spoils the test.
+        void AddBack(Transform canvas, Action onBackToGame)
+        {
+            var backObject = new GameObject("Back to game", typeof(RectTransform), typeof(Image), typeof(HoldButton));
+            backObject.transform.SetParent(canvas, false);
+            backObject.GetComponent<Image>().color = GreyedColor;
+            backObject.GetComponent<HoldButton>().WaitFor(SecondsToGoBack, onBackToGame);
+            back = (RectTransform)backObject.transform;
+            Text label = AddText(back, "Label", TextAnchor.MiddleCenter, Color.white);
+            label.text = "Back to game\n(hold)";
+            Stretch(label.rectTransform);
         }
 
         Text AddText(Transform canvas, string name, TextAnchor alignment, Color color)

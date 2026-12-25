@@ -46,14 +46,7 @@ namespace CreatureHunt.Ar
         public NotTrackingReason NotTrackingReason { get; private set; }
 
         /// <summary>True when the camera may not be used, for example because it was turned off in Settings.</summary>
-        public bool CameraUnavailable
-        {
-#if UNITY_IOS && !UNITY_EDITOR
-            get => CameraCheck.IsBlocked(cameraManager != null && cameraManager.permissionGranted, Time.realtimeSinceStartupAsDouble);
-#else
-            get => false;
-#endif
-        }
+        public bool CameraUnavailable => ArRestart.IsCameraBlocked(cameraManager);
 
         public int PlaneCount => planes != null ? planes.trackables.count : 0;
 
@@ -157,26 +150,15 @@ namespace CreatureHunt.Ar
         /// <summary>Forgets the map and scans the room from scratch.</summary>
         public void StartFreshScan()
         {
-            RestartArSession();
+            ArRestart.NewMap(session);
             recognition.FreshScanStarted();
         }
 
         /// <summary>Starts the AR session over with no room in mind.</summary>
         public void ResetSession()
         {
-            RestartArSession();
+            ArRestart.NewMap(session);
             recognition.SessionReset();
-        }
-
-        void RestartArSession()
-        {
-#if UNITY_IOS && !UNITY_EDITOR
-            // An invalid map clears the one ARKit would otherwise start from again.
-            if (session != null && session.subsystem is ARKitSessionSubsystem subsystem)
-                subsystem.ApplyWorldMap(default);
-#endif
-            if (session != null)
-                session.Reset();
         }
 
         MappingProgress CurrentMapping()

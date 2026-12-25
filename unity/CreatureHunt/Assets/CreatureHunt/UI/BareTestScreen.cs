@@ -4,6 +4,7 @@ using System.Globalization;
 using System.IO;
 using CreatureHunt.Ar;
 using CreatureHunt.Core;
+using CreatureHunt.Game;
 using Unity.XR.CoreUtils;
 using UnityEngine;
 using UnityEngine.XR.ARFoundation;
@@ -65,7 +66,7 @@ namespace CreatureHunt.UI
             savedChanges = log.Changes;
             rooms = new RoomStore(Path.Combine(Application.persistentDataPath, "rooms"));
             savedRoomExists = rooms.List().Count > 0;
-            ui = ScreenUi.Build(canvas.transform, OnPressed, () => ui.HideResults());
+            ui = ScreenUi.Build(canvas.transform, OnPressed, () => ui.HideResults(), BackToGame);
         }
 
         void Update()
@@ -104,6 +105,14 @@ namespace CreatureHunt.UI
         }
 
         void OnApplicationQuit() => SaveLogIfChanged(double.MaxValue);
+
+        void BackToGame()
+        {
+            SaveLogIfChanged(double.MaxValue);
+            // The game itself never talks to another iPad.
+            link.Stop();
+            AppScreens.OpenGame();
+        }
 
         // Runs every frame on every screen, including Results, so the pairing never stalls behind the log.
         void TickLink(double now)

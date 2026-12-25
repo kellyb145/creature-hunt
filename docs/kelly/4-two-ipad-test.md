@@ -13,6 +13,10 @@ It takes two sittings:
 - **Day 1:** about 30 minutes, with both iPads.
 - **Day 2:** about 15 minutes, with one iPad, at least 8 hours later and within 7 days. Choose a time when the light is like Day 1.
 
+Do not install another version of Creature Hunt between Day 1 and Day 2.
+
+If you see a small gear in the top right corner, you have a newer version. Hold the gear for 3 seconds, and the test screen opens.
+
 Do not update iPadOS on either iPad between now and Day 2. The two iPads must have the same version to work together.
 
 **On Day 1, from Scan until the last Measure, keep both iPads in Creature Hunt.** The app keeps the screens on, but if
@@ -45,7 +49,7 @@ Do this once for each iPad.
 1. Plug the iPad into the PC and unlock it.
 2. Open **Sideloadly** and check that the iPad is listed at the top.
 3. In File Explorer, open `C:\AI projects\creature-hunt\build`.
-4. Drag **CreatureHunt.ipa** onto the big **IPA** box.
+4. Drag **CreatureHunt-f0e72b1.ipa** onto the big **IPA** box.
 5. Use the same Apple account as before, then click **Start**, and wait until it says it is done. It replaces the earlier Creature Hunt.
 6. On the iPad, open **Creature Hunt**, hold it sideways, and tap **Allow** for the camera.
 7. Check that the status line ends in **Build f0e72b1**.

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Makes build/CreatureHunt.ipa from the current commit: export here, compile on GitHub's cloud Mac, download.
+# Makes build/CreatureHunt-<commit>.ipa from the current commit: export here, compile on GitHub's cloud Mac, download.
 # Usage: tools/build-ipad.sh
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -20,6 +20,9 @@ git fetch -q origin
 
 sha="$(git rev-parse --short=7 HEAD)"
 tag="build-$sha"
+app="build/CreatureHunt-$sha.ipa"
+# Somebody may be testing an earlier file, so no file is ever written over.
+[ ! -e "$app" ] || stop "$app is there already."
 mkdir -p build
 rm -rf build/ios build/ios-export.tar.gz
 
@@ -66,6 +69,6 @@ done
 
 rm -rf build/download
 gh run download "$run" --name CreatureHunt-ipa --dir build/download
-mv -f build/download/CreatureHunt.ipa build/CreatureHunt.ipa
+mv -n build/download/CreatureHunt.ipa "$app"
 rmdir build/download
-say "Done: build/CreatureHunt.ipa, build $sha"
+say "Done: $app"

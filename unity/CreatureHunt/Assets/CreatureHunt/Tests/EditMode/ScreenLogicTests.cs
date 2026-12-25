@@ -481,6 +481,7 @@ namespace CreatureHunt.Tests
             yield return layout.Message;
             yield return layout.Status;
             yield return layout.Why;
+            yield return layout.Back;
         }
 
         [Test]

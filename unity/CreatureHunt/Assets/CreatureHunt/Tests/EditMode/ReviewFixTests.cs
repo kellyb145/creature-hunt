@@ -138,7 +138,20 @@ namespace CreatureHunt.Tests
         [Test]
         public void The_camera_check_asks_ARKit_whether_permission_was_given()
         {
-            StringAssert.IsMatch(@"CameraCheck\.IsBlocked\(\s*cameraManager", Read("Ar/ArRoomTracker.cs"));
+            StringAssert.IsMatch(@"CameraCheck\.IsBlocked\([^;]*camera\.permissionGranted", Read("Ar/ArRestart.cs"));
+            StringAssert.Contains("ArRestart.IsCameraBlocked(cameraManager)", Read("Ar/ArRoomTracker.cs"));
+            StringAssert.Contains("ArRestart.IsCameraBlocked(cameraManager)", Read("Ar/ArRoomSource.cs"));
+        }
+
+        [Test]
+        public void The_hunt_hears_of_every_way_the_map_can_start_again()
+        {
+            string source = Read("Ar/ArRoomSource.cs");
+            StringAssert.Contains("Screen.sleepTimeout = SleepTimeout.NeverSleep", Method(source, "Awake"));
+            StringAssert.IsMatch(@"ArRestart\.NewMap\(session\);\s*watch\.StartedFresh\(\);", Method(source, "StartFreshScan"));
+            StringAssert.Contains("subsystem.sessionDelegate = new TellingDelegate(watch)", Method(source, "Start"));
+            StringAssert.IsMatch(@"OnSessionDidFailWithError\(subsystem, error\);\s*watch\.SessionStartedOver\(\);", source);
+            StringAssert.Contains("watch.SessionStartedOver()", Method(source, "OnApplicationPause"));
         }
 
         [Test]

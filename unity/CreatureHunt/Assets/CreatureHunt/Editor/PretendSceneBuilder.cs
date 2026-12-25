@@ -35,8 +35,10 @@ namespace CreatureHunt.Editor
 
             BareSceneBuilder.Wire(room, ("roomCamera", camera), ("material", material));
             BareSceneBuilder.Wire(director, ("roomSource", room), ("canvas", canvas), ("creatureMaterial", material));
+            TestScreenDoor door = HuntSceneBuilder.AddTestScreenDoor(canvas, director, "");
             BareSceneBuilder.Wire(walker, ("room", room), ("director", director));
-            BareSceneBuilder.Wire(player.GetComponent<PretendShots>(), ("room", room), ("director", director), ("walker", walker));
+            BareSceneBuilder.Wire(player.GetComponent<PretendShots>(), ("room", room), ("director", director), ("walker", walker),
+                ("door", door));
 
             Directory.CreateDirectory(Path.GetDirectoryName(ScenePath)!);
             if (!EditorSceneManager.SaveScene(scene, ScenePath))

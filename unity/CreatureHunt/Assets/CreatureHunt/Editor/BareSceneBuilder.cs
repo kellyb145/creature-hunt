@@ -1,5 +1,6 @@
 using System.IO;
 using CreatureHunt.Ar;
+using CreatureHunt.Game;
 using CreatureHunt.UI;
 using Unity.XR.CoreUtils;
 using UnityEditor;
@@ -19,7 +20,7 @@ namespace CreatureHunt.Editor
     /// <summary>Makes the bare test scene from code, so there is no hand-edited scene file to keep in step.</summary>
     public static class BareSceneBuilder
     {
-        public const string ScenePath = "Assets/CreatureHunt/Scenes/BareTest.unity";
+        public const string ScenePath = "Assets/CreatureHunt/Scenes/" + AppScreens.TestScene + ".unity";
         internal const string GeneratedFolder = "Assets/CreatureHunt/Generated";
 
         public static void Build(string buildSha)
@@ -27,7 +28,7 @@ namespace CreatureHunt.Editor
             Scene scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
 
             var sessionObject = new GameObject("AR Session", typeof(ARSession), typeof(ARInputManager));
-            XROrigin origin = AddArOrigin();
+            XROrigin origin = AddArOrigin(MakePlanePrefab());
             AddLight();
             Canvas canvas = AddCanvas();
             AddBareTest(sessionObject.GetComponent<ARSession>(), origin, canvas, buildSha);
@@ -37,7 +38,8 @@ namespace CreatureHunt.Editor
                 throw new IOException($"Unity could not save {ScenePath}.");
         }
 
-        static XROrigin AddArOrigin()
+        /// <param name="planePrefab">How a found surface looks, or null to show none.</param>
+        internal static XROrigin AddArOrigin(GameObject planePrefab)
         {
             var originObject = new GameObject("XR Origin", typeof(XROrigin));
             var offset = new GameObject("Camera Offset");
@@ -49,7 +51,7 @@ namespace CreatureHunt.Editor
 
             ARPlaneManager planes = originObject.AddComponent<ARPlaneManager>();
             planes.requestedDetectionMode = PlaneDetectionMode.Horizontal | PlaneDetectionMode.Vertical;
-            planes.planePrefab = MakePlanePrefab();
+            planes.planePrefab = planePrefab;
             originObject.AddComponent<ARAnchorManager>();
             originObject.AddComponent<ARRaycastManager>();
             return origin;
