@@ -1,0 +1,7 @@
+{
+    "name": "CreatureHunt.Pretend",
+    "rootNamespace": "CreatureHunt.Pretend",
+    "references": ["CreatureHunt.Core"],
+    "includePlatforms": ["Editor", "WindowsStandalone64"],
+    "autoReferenced": false
+}
