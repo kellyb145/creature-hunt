@@ -277,7 +277,7 @@ namespace CreatureHunt.Tests
         public void A_bigger_floor_down_the_stairs_is_never_used()
         {
             IReadOnlyList<Spot> spots = SpotsIn(Level("up", SurfaceKind.Floor, 0, -1.5f, 1.5f, -1.5f, 0.25f),
-                Level("down", SurfaceKind.Floor, -0.6f, -3, 3, 0.5f, 4));
+                Level("down", SurfaceKind.Floor, -0.6f, -3, 3, 0.6f, 4));
 
             Assert.IsNotEmpty(spots);
             Assert.IsTrue(spots.All(spot => spot.Pose.Position.Y > -0.1f && Z(spot) <= 0.001f));
@@ -362,15 +362,15 @@ namespace CreatureHunt.Tests
             var nothing = new Vec3[0];
             IReadOnlyList<Spot> spots = SpotsIn(Floor(4, 4),
                 new RoomSurface("wall", SurfaceKind.Wall, new Vec3(0, 1, 5), new Vec3(0, 0, -1), nothing),
-                new RoomSurface("stove", SurfaceKind.Other, new Vec3(0.5f, 0.9f, 0.5f), new Vec3(0, 1, 0), nothing),
-                new RoomSurface("landing", SurfaceKind.Floor, new Vec3(-1, -1, -0.5f), new Vec3(0, 1, 0), nothing));
+                new RoomSurface("stove", SurfaceKind.Other, new Vec3(1.5f, 0.9f, 1.5f), new Vec3(0, 1, 0), nothing),
+                new RoomSurface("landing", SurfaceKind.Floor, new Vec3(-1.5f, -1, -1.5f), new Vec3(0, 1, 0), nothing));
 
             Assert.IsNotEmpty(spots);
             foreach (Spot spot in spots)
             {
                 Vec3 p = spot.Pose.Position;
-                Assert.GreaterOrEqual(Math.Sqrt(Math.Pow(p.X - 0.5, 2) + Math.Pow(p.Z - 0.5, 2)), 0.5 - Rounding);
-                Assert.GreaterOrEqual(Math.Sqrt(Math.Pow(p.X + 1, 2) + Math.Pow(p.Z + 0.5, 2)), 0.5 - Rounding);
+                Assert.GreaterOrEqual(Math.Sqrt(Math.Pow(p.X - 1.5, 2) + Math.Pow(p.Z - 1.5, 2)), 1.5 - Rounding);
+                Assert.GreaterOrEqual(Math.Sqrt(Math.Pow(p.X + 1.5, 2) + Math.Pow(p.Z + 1.5, 2)), 1.5 - Rounding);
             }
         }
 

@@ -17,6 +17,12 @@ namespace CreatureHunt.Core
         public IReadOnlyList<Vec3> Outline { get; }
         public float Area { get; }
 
+        /// <summary>False when the iPad gave no usable outline. It then counts as a circle, and is never floor or a wall.</summary>
+        public bool HasOutline { get; }
+
+        const float UnknownSize = 1.0f;
+        const float SmallestArea = 0.001f;
+
         // The smallest box round the outline seen from above, and how low and high it goes.
         readonly float minX = float.PositiveInfinity, maxX = float.NegativeInfinity;
         readonly float minZ = float.PositiveInfinity, maxZ = float.NegativeInfinity;
@@ -34,9 +40,9 @@ namespace CreatureHunt.Core
             Kind = kind;
             Center = center;
             Normal = normal;
-            // A surface with no usable outline still stands somewhere, so it counts as the single place at its center.
-            Outline = outline.Count > 0 && outline.All(IsFinite) ? outline.ToArray() : new[] { center };
-            Area = AreaOf(Outline);
+            HasOutline = outline.Count >= 3 && outline.All(IsFinite) && AreaOf(outline) >= SmallestArea;
+            Outline = HasOutline ? outline.ToArray() : CircleRound(center, outline);
+            Area = HasOutline ? AreaOf(Outline) : 0;
             foreach (Vec3 p in Outline)
             {
                 minX = Math.Min(minX, p.X);
@@ -60,10 +66,24 @@ namespace CreatureHunt.Core
         internal bool IsFar(Vec3 p, float distance) =>
             p.X < minX - distance || p.X > maxX + distance || p.Z < minZ - distance || p.Z > maxZ + distance;
 
-        public bool IsUp => Normal.Y > 0.9f;
-        public bool IsUpright => Math.Abs(Normal.Y) <= 0.2f;
+        /// <summary>Flat enough to stand on: within 10 degrees of level.</summary>
+        public bool IsUp => Normal.Y > 0.985f;
+
+        /// <summary>Within 12 degrees of straight up. Whatever is neither this nor flat leans or slopes, and only gets in the way.</summary>
+        public bool IsUpright => HasOutline && Math.Abs(Normal.Y) <= 0.2f;
 
         static bool IsFinite(Vec3 p) => !float.IsNaN(p.X + p.Y + p.Z) && !float.IsInfinity(p.X + p.Y + p.Z);
+
+        // Something stands here, but nobody knows how big it is.
+        static Vec3[] CircleRound(Vec3 center, IReadOnlyList<Vec3> points)
+        {
+            const int corners = 16;
+            double radius = UnknownSize + points.Where(IsFinite).Select(p => Flat.Distance(p, center)).DefaultIfEmpty(0).Max();
+            // The sides of the drawing must not cut into the circle.
+            radius /= Math.Cos(Math.PI / corners);
+            return Enumerable.Range(0, corners).Select(i => i * 2 * Math.PI / corners).Select(angle =>
+                new Vec3(center.X + (float)(radius * Math.Cos(angle)), center.Y, center.Z + (float)(radius * Math.Sin(angle)))).ToArray();
+        }
 
         static Vec3 Farthest(IReadOnlyList<Vec3> points, Vec3 from)
         {

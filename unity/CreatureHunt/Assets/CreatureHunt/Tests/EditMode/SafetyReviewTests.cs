@@ -47,9 +47,13 @@ namespace CreatureHunt.Tests
         [Test]
         public void Nothing_hides_across_a_drop_that_was_seen([Values] bool walkedAtTheEdge)
         {
+            // Seen in small pieces, as one big one so near would put the floor itself in doubt.
             float start = walkedAtTheEdge ? 0.06f : 0.15f;
             IReadOnlyList<Spot> spots = SpotsIn(WalkedAlongX(0.05f), Level("near", SurfaceKind.Floor, 0, -2, 2, -3, start),
-                Level("far", SurfaceKind.Floor, 0, -2, 2, 0.5f, 3.5f), Level("drop", SurfaceKind.Other, -0.2f, -2, 2, start, 0.5f));
+                Level("far", SurfaceKind.Floor, 0, -2, 2, 0.5f, 3.5f), Level("drop 1", SurfaceKind.Other, -0.2f, -2, -1.4f, start, 0.5f),
+                Level("drop 2", SurfaceKind.Other, -0.2f, -1.4f, -0.8f, start, 0.5f), Level("drop 3", SurfaceKind.Other, -0.2f, -0.8f, -0.2f, start, 0.5f),
+                Level("drop 4", SurfaceKind.Other, -0.2f, -0.2f, 0.4f, start, 0.5f), Level("drop 5", SurfaceKind.Other, -0.2f, 0.4f, 1, start, 0.5f),
+                Level("drop 6", SurfaceKind.Other, -0.2f, 1, 1.6f, start, 0.5f), Level("drop 7", SurfaceKind.Other, -0.2f, 1.6f, 2, start, 0.5f));
 
             Assert.IsNotEmpty(spots);
             Assert.IsFalse(spots.Any(spot => Z(spot) > 0));
@@ -261,7 +265,8 @@ namespace CreatureHunt.Tests
         {
             // Narrower than a hole in the scan may be, but this one is known to be a drop.
             IReadOnlyList<Spot> spots = SpotsIn(WalkedAlongX(-0.2f), Level("near", SurfaceKind.Floor, 0, -3, 3, -3, 0),
-                Level("far", SurfaceKind.Floor, 0, -3, 3, 0.1f, 3.6f), Level("drop", SurfaceKind.Other, -0.4f, -3, 3, 0, 0.1f));
+                Level("far", SurfaceKind.Floor, 0, -3, 3, 0.1f, 3.6f), Level("drop 1", SurfaceKind.Other, -0.4f, -3, -1, 0, 0.1f),
+                Level("drop 2", SurfaceKind.Other, -0.4f, -1, 1, 0, 0.1f), Level("drop 3", SurfaceKind.Other, -0.4f, 1, 3, 0, 0.1f));
 
             Assert.IsNotEmpty(spots);
             Assert.IsFalse(spots.Any(spot => Z(spot) > 0));

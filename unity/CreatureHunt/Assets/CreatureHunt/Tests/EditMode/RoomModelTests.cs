@@ -106,12 +106,12 @@ namespace CreatureHunt.Tests
         }
 
         [Test]
-        public void Only_a_very_low_unnamed_upright_is_ignored()
+        public void Even_a_very_low_unnamed_upright_counts()
         {
             RoomSurface Side(float top) => new RoomSurface("side", SurfaceKind.Other, new Vec3(0, top / 2, 0), new Vec3(1, 0, 0), new[]
                 { new Vec3(0, 0, -1), new Vec3(0, 0, 1), new Vec3(0, top, 1), new Vec3(0, top, -1) });
 
-            Assert.IsEmpty(new RoomModel(new[] { Side(0.25f) }, new SafeArea()).Uprights);
+            Assert.AreEqual(1, new RoomModel(new[] { Side(0.1f) }, new SafeArea()).Uprights.Count);
             Assert.AreEqual(1, new RoomModel(new[] { Side(0.35f) }, new SafeArea()).Uprights.Count);
         }
 

@@ -33,7 +33,6 @@ namespace CreatureHunt.Core
 
         readonly RoomModel room;
         readonly List<Vec3> steps;
-        readonly List<RoomSurface> lowUprights;
         readonly List<RoomSurface> keptAwayFrom;
 
         // Points along every edge of the floor where a drop may begin, and along the edges of drops that were seen.
@@ -60,7 +59,6 @@ namespace CreatureHunt.Core
         {
             this.room = room;
             steps = Thinned(room.Safe.Steps);
-            lowUprights = room.Uprights.Except(room.TallUprights).ToList();
             // Furniture the iPad can name may have a creature beside it only when its names are believed.
             keptAwayFrom = room.Raised.Where(surface => !room.TableAndWallSpots
                 || surface.Kind != SurfaceKind.Table && surface.Kind != SurfaceKind.Seat).ToList();
@@ -113,7 +111,7 @@ namespace CreatureHunt.Core
         /// <summary>The rules every place keeps, on the floor or not. Nothing relaxes these.</summary>
         internal bool IsSafe(Vec3 p) =>
             IsClear(keptAwayFrom, p, FromThings)
-            && IsClear(lowUprights, p, FromThings)
+            && IsClear(room.LowUprights, p, FromThings)
             && IsClear(room.TallUprights, p, BodyRadius)
             && IsAwayFromDrops(p);
 

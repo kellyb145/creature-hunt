@@ -14,8 +14,16 @@ namespace CreatureHunt.Core
         const float SmallestUnnamedFloor = 1.0f;
         const float IpadAboveFloorMin = 1.0f, IpadAboveFloorMax = 1.8f;
         const float WalkOverFloor = 0.5f;
-        const float SmallestUpright = 0.3f;
-        const float WallTop = 1.5f, WallBottom = 0.5f;
+
+        // A named floor may have pieces up to SameHeight apart. Anything else this far from the floor's height is not part of it.
+        const float SameHeightUnnamed = 0.05f;
+
+        // A lower surface this big and this near to the walk may be the real floor.
+        const float SizeableArea = 0.3f;
+        const float NearWalk = 0.5f;
+
+        // Something that leans or faces down, such as a ceiling, is out of a child's way from here up.
+        const float OverHead = 2.0f;
 
         SafeGround ground;
 
@@ -31,14 +39,23 @@ namespace CreatureHunt.Core
         /// <summary>Walls and everything else upright, such as gates and cupboard fronts. Nobody walks through these.</summary>
         public IReadOnlyList<RoomSurface> Uprights { get; }
 
-        /// <summary>The uprights that reach from near the floor to above a grown-up's chest. Only these end a room safely.</summary>
+        /// <summary>
+        /// The stretches of the uprights that reach unbroken from near the floor to above a grown-up's chest. Only these end a
+        /// room safely.
+        /// </summary>
         public IReadOnlyList<RoomSurface> TallUprights { get; }
 
-        /// <summary>Everything above the floor that something could stand on, labeled or not.</summary>
+        /// <summary>All other stretches: gates, railings, and also doorways and windows in a tall wall.</summary>
+        public IReadOnlyList<RoomSurface> LowUprights { get; }
+
+        /// <summary>Everything above the floor that is not upright, labeled or not, level or not.</summary>
         public IReadOnlyList<RoomSurface> Raised { get; }
 
-        /// <summary>Everything more than 0.10 m below the floor, such as a step or a landing down some stairs.</summary>
+        /// <summary>Everything that lies or goes below the floor, such as a step or a landing down some stairs.</summary>
         public IReadOnlyList<RoomSurface> Lower { get; }
+
+        /// <summary>True when a lower surface near the walk may be the real floor. There is no floor then: the room must be scanned again.</summary>
+        public bool IsFloorInDoubt { get; }
 
         public SafeArea Safe { get; }
         public bool TableAndWallSpots { get; }
@@ -54,27 +71,40 @@ namespace CreatureHunt.Core
             Tables = ups.Where(surface => surface.Kind == SurfaceKind.Table).ToList();
             Seats = ups.Where(surface => surface.Kind == SurfaceKind.Seat).ToList();
             Walls = surfaces.Where(surface => surface.Kind == SurfaceKind.Wall).ToList();
-            // One without a usable outline has no height that can be trusted, so it counts too.
-            Uprights = surfaces.Where(surface => surface.Kind == SurfaceKind.Wall || surface.IsUpright
-                && (surface.Outline.Count < 3 || surface.Top - surface.Bottom >= SmallestUpright)).ToList();
+            Uprights = surfaces.Where(surface => surface.Kind == SurfaceKind.Wall || surface.IsUpright).ToList();
+            List<RoomSurface> leaning = surfaces.Where(surface => !surface.IsUp && !surface.IsUpright).ToList();
 
             RoomSurface floor = FindFloor(ups, safe);
+            if (floor != null && ups.Any(surface => surface.Area >= SizeableArea && floor.Center.Y - surface.Center.Y > SameHeight
+                && safe.Steps.Any(step => !surface.IsFar(step, NearWalk) && Flat.DistanceTo(surface, step) <= NearWalk)))
+            {
+                IsFloorInDoubt = true;
+                floor = null;
+            }
             FloorY = floor?.Center.Y;
             if (floor == null)
             {
-                Floors = Lower = TallUprights = new List<RoomSurface>();
-                Raised = ups;
+                Floors = Lower = TallUprights = LowUprights = new List<RoomSurface>();
+                Raised = ups.Concat(leaning).ToList();
                 return;
             }
             // Measured down from the highest piece, so that no two pieces of floor are more than a small step apart.
-            List<RoomSurface> level = ups.Where(surface => surface.Kind == floor.Kind && IsLevelWith(floor, surface)).ToList();
-            float highest = level.Max(surface => surface.Center.Y);
-            Floors = level.Where(surface => highest - surface.Center.Y <= SameHeight).ToList();
-            Lower = ups.Where(surface => highest - surface.Center.Y > SameHeight).ToList();
-            // Written as "not low" so that a surface at an unknown height counts as raised.
-            Raised = ups.Where(surface => !(surface.Center.Y - floor.Center.Y <= SameHeight)).ToList();
-            TallUprights = Uprights.Where(surface => surface.IsUpright
-                && surface.Top - floor.Center.Y >= WallTop && surface.Bottom - floor.Center.Y <= WallBottom).ToList();
+            List<RoomSurface> level = ups.Where(surface => IsLevelWith(floor, surface)).ToList();
+            float floorY = floor.Center.Y, highest = level.Max(surface => surface.Center.Y);
+            Floors = level.Where(surface => highest - surface.Center.Y <= StepWithin(surface, floor)).ToList();
+            // Something that slopes can be both a drop and in the way. The heights are asked for as "not low" and so on, so that
+            // a surface at an unknown height counts as raised.
+            Lower = ups.Where(surface => highest - surface.Center.Y > StepWithin(surface, floor))
+                .Concat(leaning.Where(surface => highest - surface.Bottom > SameHeightUnnamed)).ToList();
+            Raised = ups.Where(surface => !(surface.Center.Y - floorY <= StepWithin(surface, floor)))
+                .Concat(leaning.Where(surface => !(surface.Top - floorY <= SameHeightUnnamed) && !(surface.Bottom - floorY >= OverHead))).ToList();
+
+            var tall = new List<RoomSurface>();
+            var low = new List<RoomSurface>();
+            foreach (RoomSurface upright in Uprights)
+                WallStretches.Sort(upright, floorY, tall, low);
+            TallUprights = tall;
+            LowUprights = low;
         }
 
         // The floor is what the grown-up walked on: right under at least half of the walk, with nothing lower under any of it,
@@ -92,12 +122,12 @@ namespace CreatureHunt.Core
 
             int StepsOver(RoomSurface floor)
             {
-                List<RoomSurface> level = ups.Where(surface => surface.Kind == floor.Kind && IsLevelWith(floor, surface)).ToList();
+                List<RoomSurface> level = ups.Where(surface => IsLevelWith(floor, surface)).ToList();
                 return safe.Steps.Count(step => level.Any(surface => surface.Covers(step)));
             }
 
-            return walkedOver.Where(surface => surface.Kind == SurfaceKind.Floor
-                    || surface.Kind == SurfaceKind.Other && surface.Area >= SmallestUnnamedFloor)
+            return walkedOver.Where(surface => surface.HasOutline && (surface.Kind == SurfaceKind.Floor
+                    || surface.Kind == SurfaceKind.Other && surface.Area >= SmallestUnnamedFloor))
                 .Where(surface => ipad - surface.Center.Y >= IpadAboveFloorMin && ipad - surface.Center.Y <= IpadAboveFloorMax)
                 .Where(surface => surface.Center.Y - lowest <= SameHeight)
                 .Select(surface => (surface, steps: StepsOver(surface)))
@@ -108,6 +138,10 @@ namespace CreatureHunt.Core
                 .Select(found => found.surface).FirstOrDefault();
         }
 
-        static bool IsLevelWith(RoomSurface floor, RoomSurface surface) => Math.Abs(surface.Center.Y - floor.Center.Y) <= SameHeight;
+        static bool IsLevelWith(RoomSurface floor, RoomSurface surface) => surface.Kind == floor.Kind && surface.HasOutline
+            && Math.Abs(surface.Center.Y - floor.Center.Y) <= StepWithin(surface, floor);
+
+        static float StepWithin(RoomSurface surface, RoomSurface floor) =>
+            surface.Kind == SurfaceKind.Floor && floor.Kind == SurfaceKind.Floor ? SameHeight : SameHeightUnnamed;
     }
 }
