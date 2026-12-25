@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using CreatureHunt.Core;
 
@@ -5,7 +6,8 @@ namespace CreatureHunt.Game
 {
     /// <summary>
     /// Lets one line be said after the other. A find is said at once, safety lines go before all that wait, and a line that had
-    /// to wait too long is left out, as it is about something that is over.
+    /// to wait too long is left out, as it is about something that is over. A warning is always heard to its end: it comes in place
+    /// of anything but another warning, waits for that as long as it must, and is said again whenever it is needed again.
     /// </summary>
     public sealed class VoiceQueue
     {
@@ -42,6 +44,11 @@ namespace CreatureHunt.Game
 
         public void Add(VoiceLine line, string species, double now)
         {
+            if (VoiceLines.IsWarning(line))
+            {
+                Warn(line, now);
+                return;
+            }
             if (line != VoiceLine.Found && (waiting.Exists(other => other.Line == line)
                 || saidAt.TryGetValue(line, out double before) && now - before < SecondsToRepeat))
                 return;
@@ -65,6 +72,19 @@ namespace CreatureHunt.Game
             waiting.Add(next);
         }
 
+        void Warn(VoiceLine line, double now)
+        {
+            waiting.RemoveAll(other => !VoiceLines.IsWarning(other.Line));
+            bool isWarned = IsSpeaking(now) && VoiceLines.IsWarning(current);
+            if (isWarned && current == line || waiting.Exists(other => other.Line == line))
+                return;
+            var next = new Waiting(line, VoiceLines.Text(line), now);
+            if (isWarned)
+                waiting.Add(next);
+            else
+                Say(next, now);
+        }
+
         /// <summary>
         /// Says what a button means at once, each time it is pressed, in place of what was being said. Only a line about safety is
         /// said to its end first.
@@ -81,7 +101,7 @@ namespace CreatureHunt.Game
 
         public void Tick(double now)
         {
-            waiting.RemoveAll(line => now - line.Since > LongestWait);
+            waiting.RemoveAll(line => now - line.Since > LongestWait && !VoiceLines.IsWarning(line.Line));
             if (waiting.Count == 0 || IsSpeaking(now))
                 return;
             Waiting next = waiting[0];
@@ -89,7 +109,22 @@ namespace CreatureHunt.Game
             Say(next, now);
         }
 
-        /// <summary>Ends the line being said and forgets those that wait.</summary>
+        /// <summary>What was being talked about is over. Only warnings are still said, and said to their end.</summary>
+        public void EndTalk(double now) => End(line => !VoiceLines.IsWarning(line), now);
+
+        /// <summary>There is nothing to walk to now, so nothing may make a child walk.</summary>
+        public void EndInvitations(double now) => End(VoiceLines.IsInvitation, now);
+
+        void End(Predicate<VoiceLine> isOver, double now)
+        {
+            waiting.RemoveAll(other => isOver(other.Line));
+            if (!IsSpeaking(now) || !isOver(current))
+                return;
+            currentSince = double.NegativeInfinity;
+            voice.Stop();
+        }
+
+        /// <summary>Ends whatever is being said, a warning too, and forgets those that wait. Only for when the game itself goes away.</summary>
         public void Silence()
         {
             waiting.Clear();

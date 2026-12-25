@@ -139,6 +139,95 @@ namespace CreatureHunt.Tests
         }
 
         [Test]
+        public void A_warning_comes_at_once_in_place_of_anything_else(
+            [Values(VoiceLine.GetGrownUp, VoiceLine.CallGrownUp, VoiceLine.CameraOff)] VoiceLine warning,
+            [Values(VoiceLine.HoldUp, VoiceLine.Found, VoiceLine.LookUp, VoiceLine.FollowArrow)] VoiceLine before)
+        {
+            Add(0, before, "cow");
+            queue.Add(VoiceLine.ComeCloser, "", 0.5);
+            Add(1, warning);
+            CollectionAssert.AreEqual(Words(before, warning), voice.Said);
+            Run(20);
+            Assert.AreEqual(2, voice.Said.Count, "what waited is about something that is over");
+        }
+
+        [Test]
+        public void A_warning_is_said_again_however_soon_it_is_needed_again()
+        {
+            // Down the first steps, back up, and down again.
+            Add(0, VoiceLine.GetGrownUp);
+            queue.EndTalk(3.2);
+            Add(3.5, VoiceLine.GetGrownUp);
+            CollectionAssert.AreEqual(Words(VoiceLine.GetGrownUp, VoiceLine.GetGrownUp), voice.Said);
+        }
+
+        [Test]
+        public void A_warning_is_heard_to_the_end_whatever_happens_meanwhile()
+        {
+            Add(0, VoiceLine.GetGrownUp);
+            Run(1);
+            queue.EndTalk(1);
+            queue.Add(VoiceLine.GetGrownUp, "", 1);
+            queue.Add(VoiceLine.Found, "cow", 1);
+            queue.EndTalk(1.1);
+            queue.Answer(VoiceLine.Hard, 1.2);
+            queue.EndInvitations(1.2);
+            Run(2.9);
+            Assert.IsTrue(voice.IsSpeaking);
+            CollectionAssert.AreEqual(Words(VoiceLine.GetGrownUp), voice.Said);
+            Run(3.5);
+            CollectionAssert.AreEqual(Words(VoiceLine.GetGrownUp, VoiceLine.Hard), voice.Said);
+        }
+
+        [Test]
+        public void Of_more_warnings_each_is_heard_however_long_it_waits()
+        {
+            Add(0, VoiceLine.CameraOff);
+            Add(0.1, VoiceLine.GetGrownUp);
+            Add(0.2, VoiceLine.CallGrownUp);
+            queue.Add(VoiceLine.Welcome, "", 0.2);
+            queue.EndTalk(0.3);
+            Run(12);
+            CollectionAssert.AreEqual(Words(VoiceLine.CameraOff, VoiceLine.GetGrownUp, VoiceLine.CallGrownUp), voice.Said);
+        }
+
+        [Test]
+        public void The_end_of_a_hunt_ends_all_other_talk()
+        {
+            Add(0, VoiceLine.Found, "cow");
+            queue.Add(VoiceLine.FollowArrow, "", 0.5);
+            queue.EndTalk(1);
+            Assert.IsFalse(voice.IsSpeaking);
+            Run(10);
+            Assert.AreEqual(1, voice.Said.Count);
+        }
+
+        [Test]
+        public void An_invitation_ends_as_soon_as_there_is_nothing_to_go_to([Values(VoiceLine.HuntStart, VoiceLine.FollowArrow, VoiceLine.ComeCloser, VoiceLine.TouchIt)] VoiceLine invitation)
+        {
+            Add(0, invitation);
+            queue.EndInvitations(1);
+            Assert.IsFalse(voice.IsSpeaking);
+            Add(2, VoiceLine.Found, "cow");
+            queue.Add(invitation, "", 9);
+            queue.EndInvitations(2.5);
+            Assert.IsTrue(voice.IsSpeaking);
+            Run(20);
+            CollectionAssert.AreEqual(Words(invitation, VoiceLine.Found), voice.Said);
+        }
+
+        [Test]
+        public void A_child_hears_only_how_to_hold_the_iPad_and_never_what_to_press()
+        {
+            string call = VoiceLines.Text(VoiceLine.CallGrownUp).ToLowerInvariant();
+            foreach (string word in new[] { "button", "hold", "press", "green" })
+                StringAssert.DoesNotContain(word, call);
+            StringAssert.Contains("grown-up, please solve the sum", call);
+            StringAssert.Contains("Hold me up a little!", VoiceLines.Text(VoiceLine.HoldUp));
+            StringAssert.StartsWith("Stand still", VoiceLines.Text(VoiceLine.HoldUp));
+        }
+
+        [Test]
         public void A_safety_line_goes_before_all_that_wait()
         {
             Add(0, VoiceLine.Found, "cow");

@@ -7,7 +7,7 @@ namespace CreatureHunt.Core
     {
         Welcome, ScanFloor, ScanSafe, ScanMore, ScanDone, CheckArea, HuntStart, Found, FollowArrow, ComeCloser,
         LookUp, LostLook, Easy, Medium, Hard, Short, Normal, Long, Party, CameraOff, FloorInDoubt, TouchIt,
-        CallGrownUp, GetGrownUp, ScanLost,
+        CallGrownUp, GetGrownUp, ScanLost, HoldUp,
     }
 
     public static class VoiceLines
@@ -20,7 +20,7 @@ namespace CreatureHunt.Core
             VoiceLine.ScanSafe => "Grown-up, please leave out stairs, pools and roads.",
             VoiceLine.ScanMore => "Grown-up, please show me a little more of the room.",
             VoiceLine.ScanDone => "Grown-up, I have seen enough. Please press the green button.",
-            VoiceLine.CheckArea => "Grown-up, please look at the green and the yellow floor. Children will be led there. If all is safe, do the sum and hold the button.",
+            VoiceLine.CheckArea => "Grown-up, creatures hide on green, and children may be led over yellow. Block off stairs, gates and anything hot. If all is safe, solve the sum, then hold the button.",
             VoiceLine.HuntStart => "The creatures are hiding. Go find them!",
             VoiceLine.Found => $"You found the {Species.SpokenName(species)}!",
             VoiceLine.FollowArrow => "Follow the arrow!",
@@ -29,9 +29,11 @@ namespace CreatureHunt.Core
             VoiceLine.LookUp => "Look up! Watch where you walk.",
             VoiceLine.LostLook => "Stand still. Look around slowly.",
             VoiceLine.ScanLost => "Grown-up, I have lost my place. Please stand still and point me around slowly.",
-            // Before every scan. Whoever holds the iPad may be a child, who must not walk about to look for somebody.
-            VoiceLine.CallGrownUp => "Please stand still and call a grown-up! Grown-up, hold the green button, and we look at the room together.",
+            // Before every scan. Whoever holds the iPad may be a child, who must not walk about to look for somebody, and must not
+            // hear which button to hold.
+            VoiceLine.CallGrownUp => "Please stand still and call a grown-up! Grown-up, please solve the sum on the screen.",
             VoiceLine.GetGrownUp => "Stop! Please stand still and call a grown-up.",
+            VoiceLine.HoldUp => "Stand still. Hold me up a little!",
             VoiceLine.Easy => "Easy.",
             VoiceLine.Medium => "Medium.",
             VoiceLine.Hard => "Hard.",
@@ -45,7 +47,14 @@ namespace CreatureHunt.Core
         };
 
         /// <summary>Lines about safety are always said to the end.</summary>
-        public static bool IsSafety(VoiceLine line) => line == VoiceLine.CameraOff || line == VoiceLine.LookUp || line == VoiceLine.LostLook
-            || line == VoiceLine.CallGrownUp || line == VoiceLine.GetGrownUp;
+        public static bool IsSafety(VoiceLine line) => line == VoiceLine.LookUp || line == VoiceLine.LostLook
+            || IsWarning(line);
+
+        /// <summary>Lines that somebody has to hear now, each time: nothing else keeps a child from walking on.</summary>
+        public static bool IsWarning(VoiceLine line) => line == VoiceLine.CameraOff || line == VoiceLine.CallGrownUp || line == VoiceLine.GetGrownUp;
+
+        /// <summary>Lines that make a child walk. They are wrong as soon as there is nothing to walk to.</summary>
+        public static bool IsInvitation(VoiceLine line) => line == VoiceLine.HuntStart || line == VoiceLine.FollowArrow || line == VoiceLine.ComeCloser
+            || line == VoiceLine.TouchIt;
     }
 }
