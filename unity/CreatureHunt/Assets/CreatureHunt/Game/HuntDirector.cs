@@ -29,6 +29,7 @@ namespace CreatureHunt.Game
         [SerializeField] string buildSha = "";
 
         readonly List<CreatureView> views = new List<CreatureView>();
+        readonly List<Vector2> touches = new List<Vector2>();
         readonly List<RaycastResult> overButtons = new List<RaycastResult>();
         IRoomSource source;
         VoiceQueue voice;
@@ -46,7 +47,9 @@ namespace CreatureHunt.Game
         ScanDots dots;
         StageShow show;
         Icons icons;
-        bool isAway;
+        SpeedLog speed;
+        HuntRound speedOf;
+        bool isAway, wasAway;
         DateTime awaySince;
 
         /// <summary>The seconds the game goes by, and those since the frame before. Tests put something else here.</summary>
@@ -61,7 +64,10 @@ namespace CreatureHunt.Game
 #endif
 
         /// <summary>Another place for the log of the guards, for tests, or null.</summary>
-        internal static string LogPath;
+        internal static string LogPath, SpeedPath;
+
+        /// <summary>The seconds the last frame really took. Tests put something else here.</summary>
+        internal static Func<double> FrameTook = () => Time.unscaledDeltaTime;
 
         static double Now => Clock();
 
@@ -107,23 +113,80 @@ namespace CreatureHunt.Game
             Screens = HuntScreens.Make(canvas, icons, buildSha);
             Screens.Pressed += Press;
             Screens.ApproveHeld += held => Game.HoldApprove(held);
+            ReadLastSpeed();
         }
 
         /// <summary>What the guards did, as the test screen shows it under its results.</summary>
         public static GuardLog OpenLog() => new GuardLog(LogPath ?? Path.Combine(Application.persistentDataPath, "guard-log.txt"));
 
+        /// <summary>How smooth each hunt was, in the same way.</summary>
+        public static GuardLog OpenSpeedLog() => new GuardLog(SpeedPath ?? Path.Combine(Application.persistentDataPath, "speed-log.txt"));
+
         static void WriteLog(string line)
         {
             Debug.Log("GUARD " + line);
+            Save(OpenLog(), line);
+        }
+
+        static void Save(GuardLog log, string line)
+        {
             try
             {
-                OpenLog().Add(line, DateTime.Now);
+                log.Add(line, DateTime.Now);
             }
             catch (Exception failure) when (failure is IOException || failure is UnauthorizedAccessException)
             {
                 // The line is in the app's own log all the same, and a full disk must not end a hunt.
-                Debug.LogWarning("The log of the guards could not be saved: " + failure.Message);
+                Debug.LogWarning("A log could not be saved: " + failure.Message);
             }
+        }
+
+        // The newest line is the time and then the speed.
+        void ReadLastSpeed()
+        {
+            try
+            {
+                string line = OpenSpeedLog().Read().Split('\n')[0];
+                if (line != "")
+                    Screens.LastSpeed = "The last hunt, " + line.Replace(" Speed:", "\nSpeed:");
+            }
+            catch (Exception failure) when (failure is IOException || failure is UnauthorizedAccessException)
+            {
+                Debug.LogWarning("The log of the speed could not be read: " + failure.Message);
+            }
+        }
+
+        // How long a frame took is known in the next one, and belongs to what was on the screen before. So a frame that is so
+        // long that it ends the hunt counts too. The first one after some time away says nothing.
+        void MeasureFrame()
+        {
+            if (!wasAway)
+                speed?.Add(FrameTook());
+            wasAway = false;
+        }
+
+        // Each scan gives a round of its own, so a hunt that had to scan again has a line for each part.
+        void FollowRound()
+        {
+            HuntRound hunted = Game.Phase == GamePhase.Hunting || Game.Phase == GamePhase.Paused ? Game.Round : null;
+            if (hunted == speedOf)
+                return;
+            EndSpeed();
+            speedOf = hunted;
+            speed = hunted == null ? null : new SpeedLog();
+        }
+
+        void EndSpeed()
+        {
+            if (speed == null)
+                return;
+            string line = speed.ToText();
+            speed = null;
+            Debug.Log("SPEED " + line);
+            // Shown also when it cannot be saved.
+            Screens.LastSpeed = "The last hunt\n" + line;
+            Save(OpenSpeedLog(), line);
+            ReadLastSpeed();
         }
 
         void Press(Piece piece)
@@ -231,14 +294,18 @@ namespace CreatureHunt.Game
             {
                 voice?.Silence();
                 awaySince = DateTime.UtcNow;
+                // The app may be closed now and never come back. If it does, this hunt is over.
+                EndSpeed();
             }
             if (!paused && isAway)
                 Game.WasAway((DateTime.UtcNow - awaySince).TotalSeconds);
             isAway = paused;
+            wasAway = true;
         }
 
         void Update()
         {
+            MeasureFrame();
             // Before the tick too, so that a new scan never starts with the old room's surfaces.
             PlayCues();
             Game.IsCameraBlocked = source.IsCameraBlocked;
@@ -253,9 +320,11 @@ namespace CreatureHunt.Game
             ShowRound();
             ShowHints();
             ShowArea();
-            foreach (Vector2 finger in NewTouches())
+            FindNewTouches();
+            foreach (Vector2 finger in touches)
                 Touch(finger);
             PlayCues();
+            FollowRound();
             TalkAboutScan();
             if (Game.Round != null && !Game.ShowsCreatures)
                 voice.EndInvitations(Now);
@@ -302,8 +371,8 @@ namespace CreatureHunt.Game
         {
             while (Game.TryTakeCue(out Cue cue))
             {
-                CreatureView view = views.FirstOrDefault(v => v.CreatureId == cue.CreatureId);
-                string species = Game.Round?.Creatures.FirstOrDefault(c => c.Id == cue.CreatureId)?.Species;
+                CreatureView view = ViewOf(cue.CreatureId);
+                string species = SpeciesOf(cue.CreatureId);
                 switch (cue.Kind)
                 {
                     case CueKind.ScanStarted:
@@ -408,7 +477,7 @@ namespace CreatureHunt.Game
             foreach (CreatureView view in views)
                 view.TellChildAt(source.Camera.transform.position);
             Hints hints = Game.CurrentHints;
-            CreatureView target = hints.ShowRing ? views.FirstOrDefault(view => view.CreatureId == hints.TargetId) : null;
+            CreatureView target = hints.ShowRing ? ViewOf(hints.TargetId) : null;
             if (hints.TargetId == null)
             {
                 ring.HideAtOnce();
@@ -420,10 +489,27 @@ namespace CreatureHunt.Game
             dots.Tick(Game);
         }
 
+        // Plain loops, as a lambda, or a foreach over what is only known as a list, leaves some memory behind in every frame.
+        CreatureView ViewOf(int? creatureId)
+        {
+            foreach (CreatureView view in views)
+                if (view.CreatureId == creatureId)
+                    return view;
+            return null;
+        }
+
+        string SpeciesOf(int creatureId)
+        {
+            for (int i = 0; i < (Game.Round?.Creatures.Count ?? 0); i++)
+                if (Game.Round.Creatures[i].Id == creatureId)
+                    return Game.Round.Creatures[i].Species;
+            return null;
+        }
+
         bool IsOnScreen(HiddenCreature creature)
         {
             const float edge = 0.08f;
-            CreatureView view = views.FirstOrDefault(v => v.CreatureId == creature.Id);
+            CreatureView view = ViewOf(creature.Id);
             if (view == null)
                 return false;
             Vector3 seen = source.Camera.WorldToViewportPoint(view.Bounds.center);
@@ -460,14 +546,15 @@ namespace CreatureHunt.Game
             area = areaShown == null ? null : AreaView.Make(source.Space, creatureMaterial, areaShown);
         }
 
-        static IEnumerable<Vector2> NewTouches()
+        void FindNewTouches()
         {
+            touches.Clear();
             if (Touchscreen.current != null)
                 foreach (TouchControl touch in Touchscreen.current.touches)
                     if (touch.press.wasPressedThisFrame)
-                        yield return touch.position.ReadValue();
+                        touches.Add(touch.position.ReadValue());
             if (Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame)
-                yield return Mouse.current.position.ReadValue();
+                touches.Add(Mouse.current.position.ReadValue());
         }
 
         bool IsOverButton(Vector2 finger)

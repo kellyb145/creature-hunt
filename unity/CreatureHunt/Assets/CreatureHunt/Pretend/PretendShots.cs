@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using CreatureHunt.Core;
 using CreatureHunt.Game;
+using Unity.Profiling;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.LowLevel;
@@ -13,7 +14,8 @@ namespace CreatureHunt.Pretend
     /// <summary>
     /// Started with "-shots FOLDER": a robot plays one round in each room, a picture is saved at each phase, and the program
     /// closes. One round is played only through the mouse, as a person would, and three only by the hints. Exit code 1 means a
-    /// round did not end. "-only PART" does one part: rooms, hints, mouse, controls, screens or gallery.
+    /// round did not end. "-only PART" does one part: rooms, hints, mouse, controls, screens or gallery. One more part is done only
+    /// when it is asked for: memory, which says how much new memory a hunt makes in each frame. It needs a development build.
     /// </summary>
     [DefaultExecutionOrder(-100)]
     public sealed class PretendShots : MonoBehaviour
@@ -34,6 +36,7 @@ namespace CreatureHunt.Pretend
         Touchscreen finger;
         int touches;
         bool fromAbove;
+        Vector3? swayFrom;
         bool failed;
 
         HuntGame Game => director.Game;
@@ -86,6 +89,8 @@ namespace CreatureHunt.Pretend
                 yield return ShowScreens(1180, 820);
                 yield return ShowScreens(1080, 810);
             }
+            if (Array.IndexOf(Environment.GetCommandLineArgs(), "memory") >= 0)
+                yield return MeasureMemory();
             if (IsAsked("gallery"))
                 yield return new PretendGallery(director.Factory, SavePicture, Check).Run();
             Debug.Log(failed ? "SHOTS FAILED" : "SHOTS DONE");
@@ -97,6 +102,48 @@ namespace CreatureHunt.Pretend
             string[] args = Environment.GetCommandLineArgs();
             int at = Array.IndexOf(args, "-only");
             return at < 0 || at + 1 >= args.Length || args[at + 1] == part;
+        }
+
+        // New memory has to be cleared away again, and the picture stands still for that moment.
+        IEnumerator MeasureMemory()
+        {
+            using var made = ProfilerRecorder.StartNew(ProfilerCategory.Memory, "GC Allocated In Frame");
+            Check(made.Valid, "memory: only a development build can tell");
+            PracticeRoom practice = PracticeRooms.LivingRoom();
+            room.Open(practice);
+            director.NewGame(41);
+            Game.SetLevel(Level.Medium);
+            Game.SetSize(RoundSize.Long);
+            robot = new RobotPlayer(Game, practice, taps: false);
+            yield return Until(() => Game.Phase == GamePhase.Scanning, "memory: no scan");
+            yield return Measure(made, "scanning", 300);
+            yield return Until(() => Game.Phase == GamePhase.Hunting, "memory: no hunt");
+            robot = null;
+            yield return Until(() => director.Arrow.IsVisible, "memory: no arrow came", 200);
+            yield return new WaitForSeconds(15);
+            yield return Measure(made, "hunting, standing still", 600);
+            swayFrom = room.Camera.transform.position;
+            yield return Measure(made, "hunting, walking", 600);
+            swayFrom = null;
+            robot = new RobotPlayer(Game, practice, followsHints: true);
+            yield return Measure(made, "hunting, led by the hints", 1200);
+            robot = null;
+        }
+
+        IEnumerator Measure(ProfilerRecorder made, string what, int frames)
+        {
+            yield return null;
+            yield return null;
+            long all = 0, most = 0;
+            int quiet = 0;
+            for (int i = 0; i < frames; i++)
+            {
+                yield return null;
+                all += made.LastValue;
+                most = Math.Max(most, made.LastValue);
+                quiet += made.LastValue == 0 ? 1 : 0;
+            }
+            Debug.Log($"SHOTS: memory, {what}: {all / frames} bytes in a frame, at most {most}, and none in {quiet} of {frames} frames ({Game.Phase})");
         }
 
         // A mouse of our own, that also works while another window is in front.
@@ -364,6 +411,9 @@ namespace CreatureHunt.Pretend
 
         void Update()
         {
+            // Back and forth, as fast as somebody walks slowly.
+            if (swayFrom != null)
+                room.Camera.transform.position = swayFrom.Value + Vector3.right * (0.4f * Mathf.Sin(Time.time * 1.25f));
             if (robot == null)
                 return;
             robot.Tick(Time.timeAsDouble);

@@ -45,7 +45,7 @@ namespace CreatureHunt.Tests
             }
         }
 
-        static bool IsBehindSum(Piece piece) => piece == Piece.Build || piece == Piece.TestScreen || piece == Piece.NewRoom;
+        static bool IsBehindSum(Piece piece) => piece == Piece.Build || piece == Piece.TestScreen || piece == Piece.NewRoom || piece == Piece.Speed;
 
         [Test]
         public void The_button_to_hold_is_far_from_every_key()

@@ -8,7 +8,8 @@ namespace CreatureHunt.Core
 {
     /// <summary>
     /// Keeps on the iPad which guard ended or paused a hunt, for a try-out without a computer beside it. Only times and the
-    /// numbers of the guards: no picture, no name, and no place in the room. It never leaves the iPad.
+    /// numbers of the guards: no picture, no name, and no place in the room. It never leaves the iPad. How smooth each hunt was is
+    /// kept in the same way, in a file of its own.
     /// </summary>
     public sealed class GuardLog
     {

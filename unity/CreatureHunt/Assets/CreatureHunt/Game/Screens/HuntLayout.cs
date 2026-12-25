@@ -14,7 +14,7 @@ namespace CreatureHunt.Game
         ScanPaw, Walker, Check, Restart, House, Level,
         Slot1, Slot2, Slot3, Slot4, Slot5, Slot6, Slot7, Slot8,
         Panel, Words, Question, Key1, Key2, Key3, Key4, Key5, Key6, Key7, Key8, Key9, Delete, Key0, Enter, Approve, ScanAgain,
-        Build, TestScreen, NewRoom, Back,
+        Build, TestScreen, NewRoom, Speed, Back,
         Backdrop, Call, CallWords, BeginScan,
         Notice, NoticeWords,
     }
@@ -109,6 +109,7 @@ namespace CreatureHunt.Game
                     Add(Piece.Build, width / 2, 0.77f, 0.7f, 0.1f);
                     Add(Piece.TestScreen, width / 2, 0.62f, 0.66f, 0.12f);
                     Add(Piece.NewRoom, width / 2, 0.47f, 0.66f, 0.12f);
+                    Add(Piece.Speed, width / 2, 0.37f, 0.7f, 0.07f);
                     Add(Piece.Back, width / 2, 0.27f, 0.66f, 0.12f);
                     break;
                 default:

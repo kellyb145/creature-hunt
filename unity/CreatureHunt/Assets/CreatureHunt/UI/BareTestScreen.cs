@@ -39,7 +39,7 @@ namespace CreatureHunt.UI
 
         TestLog log;
         TestLogFile logFile;
-        string guards = "";
+        string guards = "", speeds = "";
         RoomStore rooms;
         ScreenUi ui;
         SharedSession session;
@@ -66,6 +66,7 @@ namespace CreatureHunt.UI
             log = logFile.Load();
             savedChanges = log.Changes;
             guards = HuntDirector.OpenLog().Read();
+            speeds = HuntDirector.OpenSpeedLog().Read();
             rooms = new RoomStore(Path.Combine(Application.persistentDataPath, "rooms"));
             savedRoomExists = rooms.List().Count > 0;
             ui = ScreenUi.Build(canvas.transform, OnPressed, () => ui.HideResults(), BackToGame);
@@ -238,8 +239,7 @@ namespace CreatureHunt.UI
             }
         }
 
-        // Below it what the guards of the hunt did, as no computer is there to read the app's own log.
-        string ResultsText() => log.ToText() + "\n\nWhat paused or ended a hunt, the newest first:\n" + guards;
+        string ResultsText() => ResultsPage.For(log.ToText(), guards, speeds);
 
         void EndSession()
         {

@@ -61,6 +61,9 @@ namespace CreatureHunt.Game
 
         public HuntScreen Screen { get; private set; }
 
+        /// <summary>How smooth the last hunt was, for the grown-ups' screen.</summary>
+        public string LastSpeed { get; set; } = "The last hunt\n" + new SpeedLog().ToText();
+
         public static HuntScreens Make(Canvas canvas, Icons icons, string buildSha)
         {
             var holder = new GameObject("Screens", typeof(RectTransform));
@@ -115,6 +118,8 @@ namespace CreatureHunt.Game
 
             MakePlated(Piece.Walker, Icons.Sky, true, Icon.Walk1, 0.72f);
             MakeFilling(Piece.ScanPaw);
+            // Painted now, or the picture would stand still for a moment at the first find.
+            icons.Plate(Icons.Yellow, isRound: true);
             for (int i = 0; i < HuntLayout.MostSlots; i++)
                 MakePlated(Piece.Slot1 + i, Icons.Dark, true, Icon.Paw, 0.6f);
 
@@ -122,6 +127,7 @@ namespace CreatureHunt.Game
             widgets[Piece.Words].Words.text = ApprovalWords.Text;
             MakeWords(Piece.Question, TextAnchor.MiddleLeft);
             MakeWords(Piece.Build, TextAnchor.MiddleCenter);
+            MakeWords(Piece.Speed, TextAnchor.MiddleCenter);
             for (Piece key = Piece.Key1; key <= Piece.Enter; key++)
                 MakePlainButton(key, key == Piece.Delete ? "Delete" : key == Piece.Enter ? "OK" : HuntLayout.DigitOf(key).ToString(), SlateColor);
             MakeApprove();
@@ -333,8 +339,9 @@ namespace CreatureHunt.Game
         void ShowSettings(HuntGame game)
         {
             ShowKeys(game, null);
-            foreach (Piece behind in new[] { Piece.Build, Piece.TestScreen, Piece.NewRoom })
+            foreach (Piece behind in new[] { Piece.Build, Piece.TestScreen, Piece.NewRoom, Piece.Speed })
                 widgets[behind].Place.gameObject.SetActive(game.IsSumRight);
+            widgets[Piece.Speed].Words.text = LastSpeed;
             if (game.IsSumRight)
                 widgets[Piece.Question].Place.gameObject.SetActive(false);
         }

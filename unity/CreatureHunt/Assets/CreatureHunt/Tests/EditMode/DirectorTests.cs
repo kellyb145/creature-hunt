@@ -60,12 +60,17 @@ namespace CreatureHunt.Tests
         readonly Func<double> clock = HuntDirector.Clock;
         readonly Func<float> step = HuntDirector.Step;
         readonly Func<Canvas, IVoice> makeVoice = HuntDirector.MakeVoice;
-        readonly string logPath = HuntDirector.LogPath;
+        readonly Func<double> frameTook = HuntDirector.FrameTook;
+        readonly string logPath = HuntDirector.LogPath, speedPath = HuntDirector.SpeedPath;
         double now;
 
         public readonly HuntDirector Director;
         public readonly Recorder Voice = new Recorder();
         public readonly string Log = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "creature-hunt-test-guards.txt");
+        public readonly string Speeds = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "creature-hunt-test-speeds.txt");
+
+        /// <summary>How long this iPad needs for a frame.</summary>
+        public double FrameTakes = 0.033;
 
         /// <summary>The area that was approved last.</summary>
         public RoomModel Area;
@@ -79,6 +84,9 @@ namespace CreatureHunt.Tests
             HuntDirector.MakeVoice = _ => Voice;
             System.IO.File.Delete(Log);
             HuntDirector.LogPath = Log;
+            System.IO.File.Delete(Speeds);
+            HuntDirector.SpeedPath = Speeds;
+            HuntDirector.FrameTook = () => FrameTakes;
             Room.Eye = eye.GetComponent<Camera>();
             Director = hunt.AddComponent<HuntDirector>();
             var fields = new SerializedObject(Director);
@@ -104,9 +112,12 @@ namespace CreatureHunt.Tests
         public static void Call(object thing, string name, params object[] with) =>
             thing.GetType().GetMethod(name, BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public).Invoke(thing, with);
 
+        /// <summary>Only the clock goes on.</summary>
+        public void Tick() => now += Seconds;
+
         public void Frame()
         {
-            now += Seconds;
+            Tick();
             Call(Director, "Update");
         }
 
@@ -187,8 +198,11 @@ namespace CreatureHunt.Tests
             HuntDirector.Clock = clock;
             HuntDirector.Step = step;
             HuntDirector.MakeVoice = makeVoice;
+            HuntDirector.FrameTook = frameTook;
             HuntDirector.LogPath = logPath;
+            HuntDirector.SpeedPath = speedPath;
             System.IO.File.Delete(Log);
+            System.IO.File.Delete(Speeds);
             foreach (GameObject thing in new[] { canvas, hunt, room, eye })
                 UnityEngine.Object.DestroyImmediate(thing);
             UnityEngine.Object.DestroyImmediate(material);
@@ -382,6 +396,72 @@ namespace CreatureHunt.Tests
             hunt.Room.WatchedPlaces = hunt.Room.Watched.Select(p => new Vec3(p.X + 0.3f, p.Y, p.Z)).ToList();
             hunt.Frame();
             StringAssert.Contains("Ended in Hunting: anchor moved by 0.30 m", new GuardLog(hunt.Log).Read());
+        }
+
+        // With which the last hunt was written down, or nothing.
+        string LastSpeed => new GuardLog(hunt.Speeds).Read().Split('\n')[0];
+
+        [Test]
+        public void How_smooth_a_hunt_was_is_written_down_when_it_ends_and_shown_to_the_grown_up()
+        {
+            // On Easy it would find what it looks at, and end by itself.
+            hunt.Game.SetLevel(Level.Medium);
+            hunt.FrameTakes = 0.4;
+            hunt.Hunt();
+            hunt.FrameTakes = 0.033;
+            hunt.Wait(40);
+            Assert.AreEqual("", LastSpeed, "it goes on");
+            hunt.Game.GoToStart();
+            hunt.Frame();
+            StringAssert.EndsWith(" Speed: 100% smooth, slowest 33 ms, passed", LastSpeed);
+            StringAssert.EndsWith("\nSpeed: 100% smooth, slowest 33 ms, passed", hunt.Director.Screens.LastSpeed);
+            hunt.Wait(1);
+            Assert.AreEqual(1, new GuardLog(hunt.Speeds).Read().Split('\n').Length, "one line for each hunt");
+        }
+
+        [Test]
+        public void A_frame_so_long_that_it_ends_the_hunt_counts_too()
+        {
+            hunt.Game.SetLevel(Level.Medium);
+            hunt.Hunt();
+            hunt.Wait(40);
+            hunt.FrameTakes = 0.9;
+            hunt.Room.RoomNumber++;
+            hunt.Frame();
+            StringAssert.EndsWith("slowest 900 ms, not passed", LastSpeed);
+        }
+
+        [Test]
+        public void Time_away_is_no_slow_frame_and_the_hunt_before_it_is_written_down()
+        {
+            hunt.Game.SetLevel(Level.Medium);
+            hunt.Hunt();
+            hunt.Wait(40);
+            DirectorInARoom.Call(hunt.Director, "OnApplicationPause", true);
+            StringAssert.EndsWith("slowest 33 ms, passed", LastSpeed, "the app may never come back");
+            DirectorInARoom.Call(hunt.Director, "OnApplicationPause", false);
+            hunt.FrameTakes = 60;
+            hunt.Frame();
+            Assert.AreEqual(1, new GuardLog(hunt.Speeds).Read().Split('\n').Length);
+        }
+
+        [Test]
+        public void A_hunt_too_short_to_tell_does_not_look_as_if_it_passed()
+        {
+            hunt.Hunt();
+            hunt.Wait(2);
+            hunt.Game.GoToStart();
+            hunt.Frame();
+            StringAssert.EndsWith(" Speed: not measured", LastSpeed);
+            StringAssert.DoesNotContain("passed", hunt.Director.Screens.LastSpeed);
+        }
+
+        [Test]
+        public void The_last_speed_is_still_there_after_the_app_was_closed()
+        {
+            new GuardLog(hunt.Speeds).Add("Speed: 91% smooth, slowest 90 ms, not passed", new DateTime(2027, 1, 2, 3, 4, 5));
+            DirectorInARoom.Call(hunt.Director, "ReadLastSpeed");
+            Assert.AreEqual("The last hunt, 01-02 03:04:05\nSpeed: 91% smooth, slowest 90 ms, not passed", hunt.Director.Screens.LastSpeed);
         }
 
         [Test]

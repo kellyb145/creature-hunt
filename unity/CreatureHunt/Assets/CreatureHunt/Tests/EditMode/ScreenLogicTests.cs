@@ -633,6 +633,26 @@ namespace CreatureHunt.Tests
         }
     }
 
+    public class ResultsPageTests
+    {
+        [Test]
+        public void It_shows_the_log_then_how_smooth_the_hunts_were_and_then_the_guards()
+        {
+            string page = ResultsPage.For("the log", "01-02 03:04:05 Paused: height", "01-02 03:04:05 Speed: 97% smooth, slowest 61 ms, passed");
+            int log = page.IndexOf("the log"), speed = page.IndexOf("Speed: 97%"), guards = page.IndexOf("Paused: height");
+            Assert.IsTrue(log == 0 && speed > log && guards > speed, page);
+        }
+
+        [Test]
+        public void What_is_not_there_is_said_and_does_not_look_like_a_pass()
+        {
+            string page = ResultsPage.For("the log", "", "");
+            StringAssert.Contains("Speed: not measured", page);
+            StringAssert.Contains("Nothing yet", page);
+            StringAssert.DoesNotContain("passed", page);
+        }
+    }
+
     public class TestLogChangeTests
     {
         [Test]

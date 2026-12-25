@@ -120,6 +120,14 @@ namespace CreatureHunt.UI
         static ButtonState No(string reason) => new ButtonState { Enabled = false, Reason = reason };
     }
 
+    /// <summary>What Results shows, so that a try-out needs no computer to read the app's own log.</summary>
+    public static class ResultsPage
+    {
+        public static string For(string log, string guards, string speeds) => log
+            + "\n\nHow smooth each hunt was, the newest first:\n" + (speeds == "" ? new SpeedLog().ToText() : speeds)
+            + "\n\nWhat paused or ended a hunt, the newest first:\n" + (guards == "" ? "Nothing yet" : guards);
+    }
+
     /// <summary>Decides which problem message shows, if any.</summary>
     public sealed class ProblemWatcher
     {

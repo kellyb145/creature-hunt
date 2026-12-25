@@ -536,6 +536,25 @@ namespace CreatureHunt.Tests
         }
 
         [Test]
+        public void Behind_the_sum_the_grown_up_reads_how_smooth_the_last_hunt_was()
+        {
+            using var player = new Player(icons);
+            Assert.AreEqual("The last hunt\nSpeed: not measured", player.Screens.LastSpeed, "before anybody hunted");
+            player.Screens.LastSpeed = "12-25 10:44:05\nSpeed: 97% smooth, slowest 61 ms, passed";
+            player.To(HuntScreen.GrownUps);
+            Assert.IsFalse(player.Screens.IsShown(Piece.Speed), "the sum comes first");
+            StringAssert.DoesNotContain("Speed", player.Words());
+            player.Game.Solve();
+            player.Wait(0.1);
+            Assert.IsTrue(player.Screens.IsShown(Piece.Speed));
+            StringAssert.Contains("Speed: 97% smooth, slowest 61 ms, passed", player.Words());
+            player.Wait(1);
+            player.Screens.Press(Piece.Back);
+            player.Wait(1);
+            Assert.IsFalse(player.Screens.IsShown(Piece.Speed));
+        }
+
+        [Test]
         public void The_last_level_and_size_are_remembered()
         {
             string[] keys = { "Hunt level", "Hunt size" };
