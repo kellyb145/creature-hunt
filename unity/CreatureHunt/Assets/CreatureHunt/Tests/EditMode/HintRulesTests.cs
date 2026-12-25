@@ -137,10 +137,10 @@ namespace CreatureHunt.Tests
         }
 
         [Test]
-        public void Within_a_meter_of_the_creature_the_arrow_says_here()
+        public void Within_a_meter_and_a_half_of_the_creature_it_is_here()
         {
-            Assert.IsFalse(After(20, Core.Level.Easy, At(0, 0), Round((0, 1.05f))).IsHere);
-            Assert.IsTrue(After(20, Core.Level.Easy, At(0, 0), Round((0, 0.95f))).IsHere);
+            Assert.IsFalse(After(20, Core.Level.Easy, At(0, 0), Round((0, 1.55f))).IsHere);
+            Assert.IsTrue(After(20, Core.Level.Easy, At(0, 0), Round((0, 1.45f))).IsHere);
         }
 
         [Test]

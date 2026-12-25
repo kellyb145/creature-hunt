@@ -57,8 +57,8 @@ namespace CreatureHunt.Core
         // Hands that shake need no new way.
         const float MoveForNewWay = 0.015f;
 
-        // From here on the arrow would only swing about.
-        const float Here = 1.0f;
+        // As near as looking has to be to find a creature. From here the child need not walk on.
+        const float Here = CatchRules.LookMeters;
 
         const float SlowBeatMeters = 6f, FastBeatMeters = 0.5f;
         const double SlowBeat = 1.6, FastBeat = 0.25;

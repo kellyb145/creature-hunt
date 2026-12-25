@@ -133,6 +133,103 @@ namespace CreatureHunt.Game
             }
         }
 
+        /// <summary>Adds a low round cushion that lies on the floor: 3 triangles for each side.</summary>
+        public void AddCushion(Vector3 center, float radiusX, float radiusZ, float height, float degrees, Color32 color, int sides = 14)
+        {
+            Quaternion turn = Quaternion.Euler(0, degrees, 0);
+            var outline = new Vector2[sides];
+            for (int i = 0; i < sides; i++)
+            {
+                float angle = i * 2 * Mathf.PI / sides;
+                Vector3 p = turn * new Vector3(Mathf.Cos(angle) * radiusX, 0, Mathf.Sin(angle) * radiusZ);
+                outline[i] = new Vector2(center.x + p.x, center.z + p.z);
+            }
+            AddSlab(outline, center.y, center.y + height, 0.35f, color, isOpen: true);
+        }
+
+        /// <summary>
+        /// Adds a flat thing with a round edge, lying down. Its outline, seen from above, may not have any dents.
+        /// </summary>
+        /// <param name="round">The part of the way to the middle that the round edge takes.</param>
+        /// <param name="isOpen">True to leave out the side and the bottom, for something nobody sees from below.</param>
+        public void AddSlab(IReadOnlyList<Vector2> outline, float bottom, float top, float round, Color32 color, bool isOpen = false)
+        {
+            Vector2 middle = Vector2.zero;
+            foreach (Vector2 p in outline)
+                middle += p / outline.Count;
+            Color32 painted = Painted(color, Gloss);
+            int start = vertices.Count, count = outline.Count;
+            float edge = isOpen ? bottom : Mathf.Lerp(bottom, top, 0.45f);
+            foreach (Vector2 p in outline)
+            {
+                Vector2 way = (p - middle).normalized, inner = Vector2.Lerp(p, middle, round);
+                AddPoint(new Vector3(inner.x, top, inner.y), new Vector3(way.x * 0.15f, 1, way.y * 0.15f).normalized, painted);
+                AddPoint(new Vector3(p.x, edge, p.y), new Vector3(way.x, 0.45f, way.y).normalized, painted);
+                if (!isOpen)
+                {
+                    AddPoint(new Vector3(p.x, bottom, p.y), new Vector3(way.x, -0.2f, way.y).normalized, painted);
+                    AddPoint(new Vector3(p.x, bottom, p.y), Vector3.down, painted);
+                }
+            }
+            AddPoint(new Vector3(middle.x, top, middle.y), Vector3.up, painted);
+            int rings = isOpen ? 2 : 4, center = vertices.Count - 1;
+            var inside = new Vector3(middle.x, bottom - (isOpen ? 1 : -0.4f * (top - bottom)), middle.y);
+            int At(int i, int ring) => start + i % count * rings + ring;
+            for (int i = 0; i < count; i++)
+            {
+                AddTriangle(inside, center, At(i, 0), At(i + 1, 0));
+                AddQuad(inside, At(i, 0), At(i + 1, 0), At(i + 1, 1), At(i, 1));
+                if (isOpen)
+                    continue;
+                AddQuad(inside, At(i, 1), At(i + 1, 1), At(i + 1, 2), At(i, 2));
+                if (i > 0 && i + 1 < count)
+                    AddTriangle(inside, At(0, 3), At(i, 3), At(i + 1, 3));
+            }
+        }
+
+        /// <summary>Adds a ring that lies down.</summary>
+        public void AddRing(Vector3 center, float radius, float thick, int sides, int round, Color32 color)
+        {
+            Color32 painted = Painted(color, Gloss);
+            int start = vertices.Count;
+            for (int i = 0; i < sides; i++)
+            {
+                float angle = i * 2 * Mathf.PI / sides;
+                var way = new Vector3(Mathf.Cos(angle), 0, Mathf.Sin(angle));
+                for (int j = 0; j < round; j++)
+                {
+                    float up = j * 2 * Mathf.PI / round;
+                    Vector3 normal = way * Mathf.Cos(up) + Vector3.up * Mathf.Sin(up);
+                    AddPoint(center + way * radius + normal * thick, normal, painted);
+                }
+            }
+            int At(int i, int j) => start + i % sides * round + j % round;
+            for (int i = 0; i < sides; i++)
+            {
+                float angle = (i + 0.5f) * 2 * Mathf.PI / sides;
+                Vector3 inside = center + new Vector3(Mathf.Cos(angle), 0, Mathf.Sin(angle)) * radius;
+                for (int j = 0; j < round; j++)
+                    AddQuad(inside, At(i, j), At(i + 1, j), At(i + 1, j + 1), At(i, j + 1));
+            }
+        }
+
+        /// <summary>The same outline with round corners. It has to go round its middle one way or the other, without dents.</summary>
+        public static Vector2[] Rounded(IReadOnlyList<Vector2> corners, float radius, int parts = 6)
+        {
+            var outline = new List<Vector2>();
+            for (int i = 0; i < corners.Count; i++)
+            {
+                Vector2 corner = corners[i], before = corners[(i + corners.Count - 1) % corners.Count], after = corners[(i + 1) % corners.Count];
+                Vector2 from = corner + (before - corner).normalized * radius, to = corner + (after - corner).normalized * radius;
+                for (int part = 0; part <= parts; part++)
+                {
+                    float at = (float)part / parts;
+                    outline.Add(Vector2.Lerp(Vector2.Lerp(from, corner, at), Vector2.Lerp(corner, to, at), at));
+                }
+            }
+            return outline.ToArray();
+        }
+
         /// <summary>Adds a soft shadow just above the floor: 36 triangles.</summary>
         public void AddShadow(Vector3 center, float radiusX, float radiusZ)
         {

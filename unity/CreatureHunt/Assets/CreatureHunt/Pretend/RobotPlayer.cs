@@ -135,7 +135,7 @@ namespace CreatureHunt.Pretend
 
         void FollowHints(double now, float step)
         {
-            const float closeBy = 1.2f, lookDown = -0.6f;
+            const float closeBy = 1.3f, lookDown = -0.6f;
             const double inFront = 0.8;
             Hints hints = game.CurrentHints;
             if (now < watchUntil)
@@ -161,7 +161,7 @@ namespace CreatureHunt.Pretend
             {
                 double angle = Math.Atan2(facing.X, facing.Z) + hints.ArrowDegrees * Math.PI / 180;
                 facing = new Vec3((float)Math.Sin(angle), 0, (float)Math.Cos(angle));
-                if (!hints.IsHere)
+                if (seen == null)
                     position = new Vec3(position.X + facing.X * step, position.Y, position.Z + facing.Z * step);
             }
             Look = new SeekerLook(position, new Vec3(facing.X, lookDown, facing.Z), true);

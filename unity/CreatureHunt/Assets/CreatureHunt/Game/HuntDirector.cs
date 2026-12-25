@@ -36,6 +36,10 @@ namespace CreatureHunt.Game
         double scanSafeAt = double.PositiveInfinity;
         bool saidScanDone;
         CreatureFactory factory;
+        Stage stage;
+        ArrowView arrow;
+        FootprintTrail footprints;
+        TargetRing ring;
         HuntRound shown;
         RoomModel areaShown;
         AreaView area;
@@ -54,6 +58,9 @@ namespace CreatureHunt.Game
         public HuntGame Game { get; private set; }
         internal CreatureFactory Factory => factory;
         internal IReadOnlyList<CreatureView> Views => views;
+        internal ArrowView Arrow => arrow;
+        internal FootprintTrail Footprints => footprints;
+        internal TargetRing Ring => ring;
 
         public RectTransform MainButton => (RectTransform)main.transform;
         public RectTransform LevelButton => (RectTransform)level.transform;
@@ -82,6 +89,10 @@ namespace CreatureHunt.Game
             voice = new VoiceQueue(CaptionVoice.Make(canvas));
 #endif
             sounds = gameObject.AddComponent<GameSounds>();
+            stage = Stage.Make(source.Camera);
+            arrow = new ArrowView(stage, creatureMaterial);
+            footprints = new FootprintTrail(source.Space, creatureMaterial);
+            ring = new TargetRing(source.Space, creatureMaterial);
 
             main = AddButton("Main", 0, () => Core.MainButton.Press(Game));
             scanAgain = AddButton("Scan again", 1, () => Game.StartScan());
@@ -139,7 +150,13 @@ namespace CreatureHunt.Game
         // The iPad's voice would go on in the next scene.
         void OnDisable() => voice?.Silence();
 
-        void OnDestroy() => factory?.Dispose();
+        void OnDestroy()
+        {
+            arrow?.Dispose();
+            footprints?.Dispose();
+            ring?.Dispose();
+            factory?.Dispose();
+        }
 
         void Tell(VoiceLine line, Sound sound, string species = "")
         {
@@ -163,6 +180,7 @@ namespace CreatureHunt.Game
             Game.Tick(Time.timeAsDouble, RoomSpace.LookFrom(source.Camera.transform, source.Space, source.IsTracking), source.Surfaces,
                 source.RoomNumber);
             ShowRound();
+            ShowHints();
             ShowArea();
             foreach (Vector2 finger in NewTouches())
                 if (!IsOverButton(finger) && CreatureAt(finger) is int id)
@@ -252,6 +270,15 @@ namespace CreatureHunt.Game
                         Tell(VoiceLine.ComeCloser, Sound.Tap);
                         caption = VoiceLines.Text(VoiceLine.ComeCloser);
                         break;
+                    case CueKind.ArrowShown:
+                        voice.Add(VoiceLine.FollowArrow, "", Time.timeAsDouble);
+                        break;
+                    case CueKind.Beat:
+                        sounds.Play(Sound.Beat);
+                        break;
+                    case CueKind.LookUp:
+                        voice.Add(VoiceLine.LookUp, "", Time.timeAsDouble);
+                        break;
                     case CueKind.Party:
                         foreach (CreatureView dancer in views)
                             dancer.PlayDance();
@@ -271,6 +298,27 @@ namespace CreatureHunt.Game
             foreach (CreatureView view in views)
                 if (view.gameObject.activeSelf != Game.ShowsCreatures)
                     view.gameObject.SetActive(Game.ShowsCreatures);
+        }
+
+        void ShowHints()
+        {
+            foreach (CreatureView view in views)
+                view.TellChildAt(source.Camera.transform.position);
+            // Close by, the ring round the creature takes over, as the arrow would cover the creature. If the child looks another
+            // way, the arrow still says where to turn.
+            Hints hints = Game.CurrentHints;
+            CreatureView target = hints.ShowArrow && hints.IsHere ? views.FirstOrDefault(view => view.CreatureId == hints.TargetId) : null;
+            ring.Tick(target == null ? (Vector3?)null : target.transform.localPosition, Time.deltaTime);
+            arrow.Tick(hints.ShowArrow && (target == null || !IsOnScreen(target.Bounds.center)), hints.ArrowDegrees, Time.deltaTime);
+            footprints.Tick(Game.CurrentHints, Game.Look.Position, Time.deltaTime);
+            stage.Show(arrow.IsVisible, hidesRoom: false);
+        }
+
+        bool IsOnScreen(Vector3 place)
+        {
+            const float edge = 0.08f;
+            Vector3 seen = source.Camera.WorldToViewportPoint(place);
+            return seen.z > 0 && seen.x > edge && seen.x < 1 - edge && seen.y > edge && seen.y < 1 - edge;
         }
 
         void MakeViews()

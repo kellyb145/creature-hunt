@@ -22,6 +22,10 @@ namespace CreatureHunt.Game
         readonly float ahead;
         float since;
 
+        // Degrees it is turned away from how it was hidden, to face the child. And of the turn being made: where it began, and
+        // how far it goes.
+        float facing, turnsFrom, turnsBy;
+
         public CreatureMotion(int number) => ahead = number * 1.7f;
 
         public Move Move { get; private set; }
@@ -50,8 +54,16 @@ namespace CreatureHunt.Game
         /// <summary>From 0 to 1: how far it has come up from behind or out of its prop.</summary>
         public float Peek { get; private set; }
 
+        /// <summary>
+        /// Where the child is, in degrees from the way the creature was hidden. Each spin ends facing there, also when the child
+        /// walks on meanwhile.
+        /// </summary>
+        public float ChildAt { get; set; }
+
         public void Play(Move move)
         {
+            turnsFrom = facing;
+            turnsBy = Mathf.DeltaAngle(facing, ChildAt);
             Move = move;
             since = 0;
             if (move == Move.Dance)
@@ -80,6 +92,8 @@ namespace CreatureHunt.Game
             };
             if (since >= length)
             {
+                if (Move == Move.Found || Move == Move.Trick)
+                    facing = turnsFrom + turnsBy;
                 since -= length;
                 Move = Rest;
                 length = float.PositiveInfinity;
@@ -87,7 +101,7 @@ namespace CreatureHunt.Game
 
             float t = Time + ahead;
             Up = Joy = Peek = 0;
-            Turn = 5.7f * Mathf.Sin(t * 0.7f);
+            Turn = facing + 5.7f * Mathf.Sin(t * 0.7f);
             Lean = 1.4f * Mathf.Sin(t * 1.2f);
             Stretch = 1 + 0.018f * Mathf.Sin(t * 2.4f);
             switch (Move)
@@ -116,9 +130,13 @@ namespace CreatureHunt.Game
         {
             const float jump = 0.16f, land = 0.72f;
             Joy = Mathf.Sin(Mathf.PI * Mathf.Clamp01(part * 1.05f));
-            float air = Mathf.Clamp01((part - jump) / (land - jump));
+            float before = facing, air = Mathf.Clamp01((part - jump) / (land - jump));
             Up = 4 * air * (1 - air) * meters;
-            Turn += 360 * air * air * (3 - 2 * air);
+            // Once round, and on to where the child is.
+            float turned = air * air * (3 - 2 * air);
+            turnsBy += Mathf.DeltaAngle(turnsFrom + turnsBy, ChildAt);
+            facing = turnsFrom + turnsBy * turned;
+            Turn += facing - before + 360 * turned;
             float after = (part - land) / (1 - land);
             Stretch = part < jump ? 1 - 0.24f * Mathf.Sin(part / jump * Mathf.PI / 2)
                 : part < land ? Mathf.Lerp(0.8f, 1.1f, (part - jump) / 0.1f)

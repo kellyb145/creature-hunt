@@ -41,6 +41,14 @@ namespace CreatureHunt.Game
             }
         }
 
+        /// <summary>Tells where the child is, in the world. A creature that was found turns to face there.</summary>
+        public void TellChildAt(Vector3 place)
+        {
+            Vector3 way = transform.InverseTransformPoint(place);
+            if (motion != null && new Vector2(way.x, way.z).sqrMagnitude > 1e-4f)
+                motion.ChildAt = Mathf.Atan2(way.x, way.z) * Mathf.Rad2Deg;
+        }
+
         public static CreatureView Make(Transform space, CreatureFactory factory)
         {
             var holder = new GameObject("Creature");

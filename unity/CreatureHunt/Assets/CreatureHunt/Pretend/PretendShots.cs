@@ -12,7 +12,8 @@ namespace CreatureHunt.Pretend
 {
     /// <summary>
     /// Started with "-shots FOLDER": a robot plays one round in each room, a picture is saved at each phase, and the program
-    /// closes. The last round is played only through the mouse, as a person would. Exit code 1 means a round did not end.
+    /// closes. One round is played only through the mouse, as a person would, and three only by the hints. Exit code 1 means a
+    /// round did not end. "-only PART" does one part: rooms, hints, mouse, controls or gallery.
     /// </summary>
     [DefaultExecutionOrder(-100)]
     public sealed class PretendShots : MonoBehaviour
@@ -55,19 +56,79 @@ namespace CreatureHunt.Pretend
             Application.runInBackground = true;
             // Each frame counts as 1/30 s however long it takes, so every run is the same.
             Time.captureFramerate = FramesPerSecond;
+            QualitySettings.vSyncCount = 0;
+            Application.targetFrameRate = -1;
         }
 
         IEnumerator Start()
         {
             if (folder == null)
                 yield break;
-            for (int i = 0; i < PracticeRooms.All().Count; i++)
-                yield return PlayRoom(i);
-            yield return PlayWithMouse();
-            yield return TryControls();
-            yield return new PretendGallery(director.Factory, SavePicture, Check).Run();
+            // Made first, as the parts can be done one at a time.
+            MakeMouse();
+            if (IsAsked("rooms"))
+                for (int i = 0; i < PracticeRooms.All().Count; i++)
+                    yield return PlayRoom(i);
+            if (IsAsked("hints"))
+            {
+                yield return PlayByHints(Level.Easy, PracticeRooms.LivingRoom());
+                yield return PlayByHints(Level.Medium, PracticeRooms.StairsDown());
+                yield return PlayByHints(Level.Hard, PracticeRooms.NoLabels());
+            }
+            if (IsAsked("mouse"))
+                yield return PlayWithMouse();
+            if (IsAsked("controls"))
+                yield return TryControls();
+            if (IsAsked("gallery"))
+                yield return new PretendGallery(director.Factory, SavePicture, Check).Run();
             Debug.Log(failed ? "SHOTS FAILED" : "SHOTS DONE");
             Application.Quit(failed ? 1 : 0);
+        }
+
+        static bool IsAsked(string part)
+        {
+            string[] args = Environment.GetCommandLineArgs();
+            int at = Array.IndexOf(args, "-only");
+            return at < 0 || at + 1 >= args.Length || args[at + 1] == part;
+        }
+
+        // A mouse of our own, that also works while another window is in front.
+        void MakeMouse()
+        {
+            InputSystem.settings.backgroundBehavior = InputSettings.BackgroundBehavior.IgnoreFocus;
+            mouse = InputSystem.AddDevice<Mouse>("Robot mouse");
+            // The PC's own mouse would pull the pointer away from a button if somebody moved it during the run.
+            foreach (InputDevice other in InputSystem.devices.Where(device => device is Mouse && device != mouse).ToList())
+                InputSystem.DisableDevice(other);
+        }
+
+        // The robot does not know where the creatures are. It goes only by the arrow, and taps what it then sees.
+        IEnumerator PlayByHints(Level level, PracticeRoom practice)
+        {
+            string name = "6-hints-" + level;
+            room.Open(practice);
+            director.NewGame(20 + (int)level);
+            Game.SetLevel(level);
+            robot = new RobotPlayer(Game, practice, followsHints: true);
+            yield return Until(() => Game.Phase == GamePhase.Hunting, name + ": the hunt did not start");
+            yield return Until(() => director.Arrow.IsVisible, name + ": no arrow came", 200);
+            yield return new WaitForSeconds(0.5f);
+            yield return Save(name + "-1-arrow");
+            // On Hard they show only within 1 m, and the robot taps from further away.
+            if (level != Level.Hard)
+            {
+                yield return Until(() => director.Footprints.Visible >= 3, name + ": no footprints came", 200);
+                yield return new WaitForSeconds(0.3f);
+                yield return Save(name + "-2-footprints");
+                fromAbove = true;
+                yield return Save(name + "-3-from-above");
+                fromAbove = false;
+            }
+            yield return Until(() => director.Ring.IsVisible, name + ": the arrow never became a ring", 200);
+            yield return new WaitForSeconds(0.4f);
+            yield return Save(name + "-4-here");
+            yield return Until(() => Game.Phase == GamePhase.Party, name + ": the robot could not finish by the hints", 1500);
+            robot = null;
         }
 
         void Update()
@@ -133,12 +194,6 @@ namespace CreatureHunt.Pretend
         IEnumerator PlayWithMouse()
         {
             const string name = "7-mouse";
-            // A mouse of our own, that also works while another window is in front.
-            InputSystem.settings.backgroundBehavior = InputSettings.BackgroundBehavior.IgnoreFocus;
-            mouse = InputSystem.AddDevice<Mouse>("Robot mouse");
-            // The PC's own mouse would pull the pointer away from a button if somebody moved it during the run.
-            foreach (InputDevice other in InputSystem.devices.Where(device => device is Mouse && device != mouse).ToList())
-                InputSystem.DisableDevice(other);
             PracticeRoom practice = PracticeRooms.LivingRoom();
             room.Open(practice);
             director.NewGame(7);
@@ -298,9 +353,9 @@ namespace CreatureHunt.Pretend
             yield return null;
         }
 
-        IEnumerator Until(Func<bool> done, string otherwise)
+        IEnumerator Until(Func<bool> done, string otherwise, double longest = LongestWait)
         {
-            for (double end = Time.timeAsDouble + LongestWait; !done();)
+            for (double end = Time.timeAsDouble + longest; !done();)
             {
                 if (Time.timeAsDouble > end)
                 {

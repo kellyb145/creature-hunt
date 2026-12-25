@@ -2,6 +2,7 @@
 # The game in a made-up room on this PC. Usage:
 #   tools/pretend.sh         make the program if any code is newer, and start it
 #   tools/pretend.sh shots   a robot plays a round in each room and saves pictures to build/pretend/shots
+#   tools/pretend.sh shots hints   only one part of that: rooms, hints, mouse, controls, screens or gallery
 # Keys: right mouse button looks about, W A S D walk, left click is a finger, 1 to 6 change the room, T loses tracking.
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd -W 2>/dev/null || pwd)"
@@ -13,7 +14,7 @@ log="$root/build/pretend.log"
 project="$root/unity/CreatureHunt"
 mkdir -p "$out"
 
-case "${1:-}" in ''|shots) ;; *) echo "Usage: tools/pretend.sh [shots]" >&2; exit 2;; esac
+case "${1:-}" in ''|shots) ;; *) echo "Usage: tools/pretend.sh [shots [part]]" >&2; exit 2;; esac
 
 # The generated scene and the project settings are left out: every build writes them again.
 if [ ! -f "$exe" ] || [ ! -f "$stamp" ] || [ -n "$(find "$project/Assets" "$project/Packages" \
@@ -30,9 +31,10 @@ fi
 # The shape of an iPad's screen.
 window=(-screen-fullscreen 0 -screen-width 1080 -screen-height 810 -logFile "$out/player.log")
 if [ "${1:-}" = shots ]; then
-  rm -f "$out"/shots/*.png
+  part=()
+  if [ -n "${2:-}" ]; then part=(-only "$2"); else rm -f "$out"/shots/*.png; fi
   code=0
-  "$exe" "${window[@]}" -shots "$out/shots" >/dev/null || code=$?
+  "$exe" "${window[@]}" -shots "$out/shots" ${part[@]+"${part[@]}"} >/dev/null || code=$?
   grep -E '^SHOTS|Exception' "$out/player.log" || true
   echo "$(ls "$out/shots" 2>/dev/null | wc -l) pictures in build/pretend/shots"
   exit "$code"

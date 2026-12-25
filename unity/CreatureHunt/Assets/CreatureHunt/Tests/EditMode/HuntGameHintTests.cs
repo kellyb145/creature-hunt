@@ -100,7 +100,8 @@ namespace CreatureHunt.Tests
             var child = new Child(Level.Easy);
             child.Stand(21);
             child.Cues.Clear();
-            for (int i = 0; i < 400 && !child.Game.CurrentHints.IsHere; i++)
+            Vec3 creature = child.Game.Round.Creatures.First(c => c.Id == child.Game.CurrentHints.TargetId).Pose.Position;
+            for (int i = 0; i < 400 && Flat.Distance(child.At, creature) > 0.6f; i++)
             {
                 double angle = child.Game.CurrentHints.ArrowDegrees * Math.PI / 180;
                 child.At = new Vec3(child.At.X + 0.02f * (float)Math.Sin(angle), child.At.Y, child.At.Z + 0.02f * (float)Math.Cos(angle));
