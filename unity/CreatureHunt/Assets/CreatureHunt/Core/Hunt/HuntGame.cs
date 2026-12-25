@@ -23,7 +23,8 @@ namespace CreatureHunt.Core
     }
 
     /// <summary>Something the child should see or hear. New kinds go at the end.</summary>
-    public enum CueKind { ScanStarted, HuntStarted, Found, TrickAgain, TooFar, Party, ApprovalAsked, ScanRestarted, WentToStart }
+    public enum CueKind { ScanStarted, HuntStarted, Found, TrickAgain, TooFar, Party, ApprovalAsked, ScanRestarted, WentToStart,
+        ArrowShown, Beat, LookUp }
 
     public readonly struct Cue
     {
@@ -52,6 +53,9 @@ namespace CreatureHunt.Core
 
         // A check of a big room is about 700 parts. All at once it would make the picture stutter.
         const int CheckPartsPerTick = 40;
+
+        // The ways through the room take about 35 frames while the grown-up solves the sum.
+        const int WayPartsPerTick = 40;
         const int RoundsRemembered = 2;
 
         /// <summary>How long no answer counts after a wrong one. It doubles each time, or tapping at random would soon be right.</summary>
@@ -78,6 +82,16 @@ namespace CreatureHunt.Core
         readonly Dictionary<int, double> trickEndsAt = new Dictionary<int, double>();
 
         readonly PlaceGuard guard = new PlaceGuard();
+        readonly HintRules hints = new HintRules();
+        readonly LookUpReminder lookUp = new LookUpReminder();
+
+        // Seconds of hunting. This clock stands still in every pause, scan and approval, and all hints and reminders go by it.
+        double played;
+        double foundAt = double.NegativeInfinity;
+        double beatAt;
+        bool isArrowTold;
+        bool goesOn;
+
         SafeArea walked = new SafeArea();
         IReadOnlyList<RoomSurface> seen = new List<RoomSurface>();
         RoomModel room;
@@ -146,6 +160,9 @@ namespace CreatureHunt.Core
         /// <summary>False while the iPad does not know its place: creatures would be drawn somewhere else in the real room.</summary>
         public bool ShowsCreatures => Round != null && Look.Tracking;
 
+        /// <summary>What helps the child now. Empty when no hunt is going on or the iPad does not know its place.</summary>
+        public Hints CurrentHints { get; private set; }
+
         /// <summary>How many were found, also before the room had to be scanned again.</summary>
         public int Found => foundBefore + (Round == null ? 0 : Round.Creatures.Count - Round.Left);
 
@@ -203,6 +220,7 @@ namespace CreatureHunt.Core
             Proposed = null;
             checking = null;
             Round = null;
+            CurrentHints = default;
             IsFloorInDoubt = false;
             recent.Clear();
             expectsNewRoom = true;
@@ -289,6 +307,7 @@ namespace CreatureHunt.Core
                 return;
             Phase = GamePhase.Start;
             Round = null;
+            CurrentHints = default;
             ForgetHunt();
             Proposed = null;
             cues.Clear();
@@ -345,6 +364,7 @@ namespace CreatureHunt.Core
             double passed = Math.Min(LongestFrame, Math.Max(0, now - this.now));
             this.now = now;
             Look = look.Tracking && IsKnown(look.Position) ? look : new SeekerLook(seeker, look.Forward, false);
+            CurrentHints = default;
             cuedThisTick.Clear();
             if (Look.Tracking)
                 seeker = Look.Position;
@@ -361,7 +381,38 @@ namespace CreatureHunt.Core
             else if (Phase == GamePhase.Approving)
                 WaitForApproval(passed);
             else if (Phase == GamePhase.Hunting)
+            {
                 FindByLooking();
+                Help(passed);
+            }
+        }
+
+        void Help(double passed)
+        {
+            if (Phase != GamePhase.Hunting || !Look.Tracking)
+            {
+                goesOn = false;
+                return;
+            }
+            played += passed;
+            if (!goesOn)
+                lookUp.GoOnFrom(Look.Position);
+            goesOn = true;
+            if (lookUp.Tick(played, Look.Position, foundAt))
+                cues.Enqueue(new Cue(CueKind.LookUp));
+
+            CurrentHints = hints.Tick(played, Level, Look, Round, room);
+            if (CurrentHints.ShowArrow && !isArrowTold)
+            {
+                isArrowTold = true;
+                cues.Enqueue(new Cue(CueKind.ArrowShown));
+            }
+            // Measured from the last beat, so that it quickens at once when the child gets closer.
+            if (CurrentHints.BeatSeconds > 0 && played - beatAt >= CurrentHints.BeatSeconds - Rounding)
+            {
+                beatAt = played;
+                cues.Enqueue(new Cue(CueKind.Beat));
+            }
         }
 
         public void Tap(int creatureId)
@@ -418,6 +469,7 @@ namespace CreatureHunt.Core
 
         void WaitForApproval(double passed)
         {
+            Proposed.Ways.Continue(WayPartsPerTick);
             // Without its place the iPad draws the area somewhere else, so nobody can judge it.
             heldSeconds = isHeld && Look.Tracking ? heldSeconds + passed : 0;
             if (heldSeconds < SecondsToApprove - Rounding)
@@ -425,9 +477,7 @@ namespace CreatureHunt.Core
             RoomModel approved = Proposed;
             Proposed = null;
             isHeld = false;
-            if (StartRound(approved))
-                room = approved;
-            else
+            if (!StartRound(approved))
                 StartScan();
         }
 
@@ -440,7 +490,11 @@ namespace CreatureHunt.Core
             if (stillToFind == null)
                 foundBefore = 0;
             stillToFind = null;
+            room = where;
             Round = new HuntRound(plan.Creatures);
+            hints.Prepare(Round, room);
+            isArrowTold = false;
+            goesOn = false;
             recent.Enqueue(plan.Creatures.Select(creature => creature.Pose.Position).ToList());
             while (recent.Count > RoundsRemembered)
                 recent.Dequeue();
@@ -495,10 +549,15 @@ namespace CreatureHunt.Core
         {
             Round.TryCatch(Player, creatureId, now);
             while (Round.TryTakeEvent(out HuntEvent found))
+            {
+                foundAt = played;
+                isArrowTold = false;
                 AddCreatureCue(CueKind.Found, found.CreatureId);
+            }
             if (!Round.IsOver || Phase != GamePhase.Hunting)
                 return;
             Phase = GamePhase.Party;
+            CurrentHints = default;
             cues.Enqueue(new Cue(CueKind.Party));
         }
 

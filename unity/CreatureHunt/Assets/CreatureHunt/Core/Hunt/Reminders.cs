@@ -14,6 +14,9 @@ namespace CreatureHunt.Core
         float walked;
         Vec3 lastStep;
 
+        /// <summary>Call when the hunt goes on after a pause: how the child got here in the meantime does not count.</summary>
+        public void GoOnFrom(Vec3 position) => lastStep = position;
+
         /// <summary>True in the one frame in which the reminder is due.</summary>
         /// <param name="lastFindAt">Negative infinity when nothing was found yet.</param>
         public bool Tick(double now, Vec3 position, double lastFindAt)

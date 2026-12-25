@@ -32,7 +32,10 @@ namespace CreatureHunt.Core
         const float WayFromDrops = 0.25f;
 
         // A scan leaves small holes. Anything narrower than this between two pieces of floor, or before a wall, is one.
-        const float SmallHole = 0.2f;
+        internal const float SmallHole = 0.2f;
+
+        const float EdgesKnownWithin = SafeArea.Reach + FromDrops + ExtraWithProp;
+        static readonly List<RoomSurface> NoSurfaces = new List<RoomSurface>();
 
         const float EdgeStep = 0.025f;
         const float PastCorner = 0.005f;
@@ -140,6 +143,34 @@ namespace CreatureHunt.Core
             Continue(int.MaxValue);
             return room.Safe.Contains(p) && room.Floors.Any(floor => floor.Covers(p)) && !room.Raised.Any(surface => surface.Covers(p))
                 && IsAwayFromDrops(p);
+        }
+
+        /// <summary>
+        /// True when a child who has left the safe ground, or stands close by a wall, may go straight back to a place on it:
+        /// through nothing, over floor that was seen, and never nearer to a drop than the child already is.
+        /// </summary>
+        internal bool CanGoBack(Vec3 from, Vec3 to)
+        {
+            Continue(int.MaxValue);
+            if (room.Uprights.Any(upright => Flat.Crosses(from, to, upright))
+                || room.Raised.Any(surface => Flat.GoesOver(from, to, surface.Outline))
+                || room.Lower.Any(surface => Flat.GoesOver(from, to, surface.Outline))
+                || !HasFloorAllTheWay(from, to, NoSurfaces))
+                return false;
+            float length = Flat.Distance(from, to);
+            List<Vec3> edgesNear = edges.Where(edge => Flat.Distance(edge, from) <= length + FromDrops).ToList();
+            int parts = Math.Max(1, (int)Math.Ceiling(length / 0.1f));
+            for (int i = 1; i <= parts; i++)
+            {
+                Vec3 here = SafeWay.Between(from, to, (float)i / parts);
+                // So far from the walk nobody looked for edges.
+                if (!steps.Any(step => Flat.Distance(step, here) <= EdgesKnownWithin - FromDrops) && !room.Floors.Any(floor => IsInside(floor, here, FromDrops)))
+                    return false;
+                if (edgesNear.Any(edge => Flat.Distance(edge, here) < Math.Min(FromDrops, Flat.Distance(edge, from)) - Rounding && !IsWalledOff(here, edge, FromDrops))
+                    || room.Lower.Any(drop => Flat.DistanceTo(drop, here) < Math.Min(FromDrops, Flat.DistanceTo(drop, from)) - Rounding))
+                    return false;
+            }
+            return true;
         }
 
         /// <summary>Every point of the grid within reach of the walk, safe or not, at the height of the floor.</summary>
@@ -267,7 +298,7 @@ namespace CreatureHunt.Core
                 }
         }
 
-        bool IsNearWalk(Vec3 p) => steps.Any(step => Flat.Distance(step, p) <= SafeArea.Reach + FromDrops + ExtraWithProp);
+        bool IsNearWalk(Vec3 p) => steps.Any(step => Flat.Distance(step, p) <= EdgesKnownWithin);
 
         // Points along the outline, and the direction of the outline there. Each side starts just past its corner and
         // ends just before the next, where it is clear which way is out.

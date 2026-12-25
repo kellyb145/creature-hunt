@@ -26,6 +26,7 @@ namespace CreatureHunt.Core
         const float OverHead = 2.0f;
 
         SafeGround ground;
+        SafeWays ways;
 
         public float? FloorY { get; }
         public IReadOnlyList<RoomSurface> Floors { get; }
@@ -62,6 +63,9 @@ namespace CreatureHunt.Core
 
         /// <summary>Where on the floor a child may be sent. Worked out once, when first asked for.</summary>
         public SafeGround Ground => ground ??= new SafeGround(this);
+
+        /// <summary>The ways a child may be sent along. Worked out once, when first asked for.</summary>
+        public SafeWays Ways => ways ??= new SafeWays(this);
 
         public RoomModel(IReadOnlyList<RoomSurface> surfaces, SafeArea safe, bool tableAndWallSpots = HuntSettings.TableAndWallSpots)
         {

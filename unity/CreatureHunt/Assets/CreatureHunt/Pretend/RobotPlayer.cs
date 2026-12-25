@@ -21,7 +21,9 @@ namespace CreatureHunt.Pretend
         readonly PracticeRoom room;
         readonly bool taps;
         readonly bool pressesButtons;
+        readonly bool followsHints;
         Vec3 position;
+        Vec3 facing = new Vec3(0, 0, 1);
         int nextPoint;
         int roundsOfRoom;
         double lastNow = double.NaN;
@@ -38,8 +40,13 @@ namespace CreatureHunt.Pretend
         /// <summary>The creature it stands by and looks at, or 0 while it is walking.</summary>
         public int StandsBy => double.IsNaN(arrivedAt) || !double.IsNaN(watchUntil) ? 0 : target;
 
-        public RobotPlayer(HuntGame game, PracticeRoom room, bool taps = true, bool pressesButtons = true)
+        /// <param name="followsHints">
+        /// It does not know where the creatures are. It stands still until the arrow or footprints show, goes where they
+        /// lead, and taps only what is close in front of it.
+        /// </param>
+        public RobotPlayer(HuntGame game, PracticeRoom room, bool taps = true, bool pressesButtons = true, bool followsHints = false)
         {
+            this.followsHints = followsHints;
             this.game = game;
             this.room = room;
             this.taps = taps;
@@ -72,6 +79,9 @@ namespace CreatureHunt.Pretend
                         game.HoldApprove(true);
                         asked = game.Proposed;
                     }
+                    break;
+                case GamePhase.Hunting when followsHints:
+                    FollowHints(now, step);
                     break;
                 case GamePhase.Hunting:
                     Hunt(now, step);
@@ -121,6 +131,46 @@ namespace CreatureHunt.Pretend
 
             if (taps && now - arrivedAt >= SettleSeconds)
                 game.Tap(creature.Id);
+        }
+
+        void FollowHints(double now, float step)
+        {
+            const float closeBy = 1.2f, lookDown = -0.6f;
+            const double inFront = 0.8;
+            Hints hints = game.CurrentHints;
+            if (now < watchUntil)
+                return;
+            HiddenCreature seen = game.Round.Creatures.FirstOrDefault(c => !c.IsFound && Flat.Distance(position, c.Pose.Position) <= closeBy
+                && Cosine(facing, c.Pose.Position) > inFront);
+            if (seen != null && taps)
+            {
+                Vec3 p = seen.Pose.Position;
+                Look = new SeekerLook(position, new Vec3(p.X - position.X, p.Y + 0.1f - position.Y, p.Z - position.Z), true);
+                target = seen.Id;
+                if (double.IsNaN(arrivedAt))
+                    arrivedAt = now;
+                if (now - arrivedAt < SettleSeconds)
+                    return;
+                game.Tap(seen.Id);
+                arrivedAt = double.NaN;
+                watchUntil = now + WatchSeconds;
+                return;
+            }
+            arrivedAt = double.NaN;
+            if (hints.ShowArrow)
+            {
+                double angle = Math.Atan2(facing.X, facing.Z) + hints.ArrowDegrees * Math.PI / 180;
+                facing = new Vec3((float)Math.Sin(angle), 0, (float)Math.Cos(angle));
+                if (!hints.IsHere)
+                    position = new Vec3(position.X + facing.X * step, position.Y, position.Z + facing.Z * step);
+            }
+            Look = new SeekerLook(position, new Vec3(facing.X, lookDown, facing.Z), true);
+        }
+
+        double Cosine(Vec3 way, Vec3 p)
+        {
+            double x = p.X - position.X, z = p.Z - position.Z, length = Math.Sqrt(x * x + z * z);
+            return length == 0 ? 1 : (x * way.X + z * way.Z) / length;
         }
 
         // Gives true on arrival.

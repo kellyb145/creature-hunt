@@ -17,16 +17,23 @@ namespace CreatureHunt.Tests
                 new Vec3(x + width / 2, y, z + depth / 2), new Vec3(x + width / 2, y, z - depth / 2),
             });
 
-        // A floor 20 m long and 10 m wide, walked from one end to the other along its middle.
-        static RoomModel Hall(params RoomSurface[] more)
+        // A floor 20 m long and 20 m wide, walked from one end to the other along its middle.
+        static RoomModel Hall(params RoomSurface[] more) => Walked(new[] { 0f }, more);
+
+        static RoomModel Walked(IEnumerable<float> lanes, params RoomSurface[] more)
         {
             var safe = new SafeArea();
-            for (float z = -9; z <= 9; z += 0.25f)
-                safe.AddStep(new Vec3(0, IpadHeight, z), isWatched: true);
-            return new RoomModel(more.Append(Level("floor", SurfaceKind.Floor, 0, 0, 0, 10, 20)).ToList(), safe);
+            foreach (float x in lanes)
+                for (float z = -9; z <= 9; z += 0.25f)
+                    safe.AddStep(new Vec3(x, IpadHeight, z), isWatched: true);
+            return new RoomModel(more.Append(Level("floor", SurfaceKind.Floor, 0, 0, 0, 20, 20)).ToList(), safe);
         }
 
-        static readonly RoomModel PlainHall = Hall();
+        // Someone walked up and down until all of it was near the walk, so every way is a straight one.
+        static readonly RoomModel PlainHall = Walked(new[] { -6f, -4.5f, -3, -1.5f, 0, 1.5f, 3, 4.5f, 6 });
+
+        static RoomSurface Gate(float z, float fromX, float toX) => new RoomSurface("gate", SurfaceKind.Other, new Vec3((fromX + toX) / 2, 0.4f, z),
+            new Vec3(0, 0, -1), new[] { new Vec3(fromX, 0, z), new Vec3(fromX, 0.8f, z), new Vec3(toX, 0.8f, z), new Vec3(toX, 0, z) });
 
         static HuntRound Round(params (float x, float z)[] places) => new HuntRound(places.Select((place, i) =>
             new HiddenCreature(i + 1, "cat", new PoseData(new Vec3(place.x, 0, place.z), 0, 0, 0, 1), Band.Open, PropKind.None, false, 1)).ToList());
@@ -80,29 +87,60 @@ namespace CreatureHunt.Tests
         }
 
         [Test]
-        public void No_footprint_lies_under_a_table_or_outside_the_safe_area()
+        public void Footprints_go_round_a_table_and_not_under_it()
         {
             RoomModel room = Hall(Level("table", SurfaceKind.Table, 0, 0.7f, 1.6f, 0.6f, 0.3f));
-            CollectionAssert.AreEqual(new[] { 0.6f, 1.1f, 2.1f, 2.6f },
-                After(0, Core.Level.Easy, At(0, 0), Round((0, 2.6f)), room).Footprints.Select(p => p.Z), new Near());
+            Hints hints = After(20, Core.Level.Easy, At(0, 0), Round((0, 2.75f)), room);
 
-            // The walk went along x = 0, so nothing past 1 m to the side is safe.
-            CollectionAssert.AreEqual(new[] { 0.6f, 0.9f },
-                After(0, Core.Level.Easy, At(0, 0), Round((1.8f, 0))).Footprints.Select(p => p.X), new Near());
+            Assert.AreEqual(5, hints.Footprints.Count);
+            Assert.IsTrue(hints.Footprints.All(p => Flat.DistanceTo(room.Raised[0], p) >= 0.1f), "a child has a body too");
+            Assert.IsTrue(hints.ShowArrow);
+            Assert.That(System.Math.Abs(hints.ArrowDegrees), Is.InRange(10, 40), "it points past the table's corner");
         }
 
         [Test]
-        public void No_footprint_lies_near_a_drop_or_behind_a_gate()
+        public void Without_a_safe_way_there_is_only_the_sound()
         {
+            // The first is further than 1 m from the walk, the second behind a gate across all the ground that was walked.
+            foreach ((RoomModel room, HuntRound round) in new[] { (Hall(), Round((1.8f, 0))), (Hall(Gate(1.3f, -3, 3)), Round((0, 2.6f))) })
+            {
+                Hints hints = After(20, Core.Level.Easy, At(0, 0), round, room);
+                Assert.AreEqual(1, hints.TargetId);
+                Assert.IsFalse(hints.ShowArrow);
+                Assert.IsFalse(hints.IsHere);
+                Assert.AreEqual(0, hints.Footprints.Count);
+                Assert.Greater(hints.BeatSeconds, 0);
+            }
+        }
+
+        [Test]
+        public void The_way_goes_round_a_gate_and_a_drop()
+        {
+            RoomModel gate = Hall(Gate(1.3f, -3, 0.2f));
+            Hints round = After(20, Core.Level.Easy, At(0, 0), Round((0, 2.75f)), gate);
+            Assert.That(round.ArrowDegrees, Is.InRange(10, 45));
+            Assert.IsTrue(round.Footprints.All(p => Flat.DistanceTo(gate.Uprights[0], p) >= 0.1f));
+
             RoomModel pit = Hall(Level("pit", SurfaceKind.Other, 1.5f, -1, 1.6f, 0.4f, 0.4f));
             Assert.IsNotNull(pit.FloorY);
-            IReadOnlyList<Vec3> prints = After(0, Core.Level.Easy, At(0.9f, 0), Round((0.9f, 2.6f)), pit).Footprints;
-            CollectionAssert.AreEqual(new[] { 0.6f, 1.1f, 2.1f, 2.6f }, prints.Select(p => p.Z), new Near());
+            Hints past = After(20, Core.Level.Easy, At(0.9f, 0), Round((0.875f, 2.875f)), pit);
+            Assert.GreaterOrEqual(past.Footprints.Count, 4);
+            Assert.IsTrue(past.Footprints.All(p => Flat.DistanceTo(pit.Lower[0], p) >= 0.499f));
+            Assert.Less(past.ArrowDegrees, 0, "away from the pit");
+        }
 
-            var gate = new RoomSurface("gate", SurfaceKind.Other, new Vec3(0, 0.4f, 1.3f), new Vec3(0, 0, -1), new[]
-                { new Vec3(-1, 0, 1.3f), new Vec3(-1, 0.8f, 1.3f), new Vec3(1, 0.8f, 1.3f), new Vec3(1, 0, 1.3f) });
-            CollectionAssert.AreEqual(new[] { 0.6f, 1.1f },
-                After(0, Core.Level.Easy, At(0, 0), Round((0, 2.6f)), Hall(gate)).Footprints.Select(p => p.Z), new Near());
+        [Test]
+        public void The_creature_with_the_shortest_way_comes_first_and_not_the_one_behind_the_gate()
+        {
+            RoomModel room = Hall(Gate(1f, -3, 3));
+            Assert.AreEqual(2, After(0, Core.Level.Easy, At(0, 0), Round((0, 1.5f), (0, -3)), room).TargetId);
+        }
+
+        [Test]
+        public void Within_a_meter_of_the_creature_the_arrow_says_here()
+        {
+            Assert.IsFalse(After(20, Core.Level.Easy, At(0, 0), Round((0, 1.05f))).IsHere);
+            Assert.IsTrue(After(20, Core.Level.Easy, At(0, 0), Round((0, 0.95f))).IsHere);
         }
 
         [Test]
