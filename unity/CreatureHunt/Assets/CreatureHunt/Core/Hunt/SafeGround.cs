@@ -92,6 +92,14 @@ namespace CreatureHunt.Core
             }
         }
 
+        /// <summary>True for open floor near the walk and away from every drop, where a child may be led along.</summary>
+        internal bool CanStep(Vec3 p)
+        {
+            Continue(int.MaxValue);
+            return room.Safe.Contains(p) && room.Floors.Any(floor => floor.Covers(p)) && !room.Raised.Any(surface => surface.Covers(p))
+                && IsAwayFromDrops(p);
+        }
+
         /// <summary>Every point of the grid within reach of the walk, safe or not, at the height of the floor.</summary>
         internal IEnumerable<Vec3> GridNearWalk()
         {
