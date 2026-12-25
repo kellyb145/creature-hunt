@@ -32,13 +32,14 @@ namespace CreatureHunt.Core
         /// row agree on it. Gives true when a jump turned out to last: the iPad now measures from somewhere else, so every
         /// place from before was forgotten, and the surfaces seen before are worth nothing either.
         /// </summary>
-        public bool AddStep(Vec3 ipad)
+        /// <param name="isWatched">True when a PlaceGuard saw the whole way here, so that a long step is only a fast one.</param>
+        public bool AddStep(Vec3 ipad, bool isWatched = false)
         {
             if (!IsFinite(ipad.X) || !IsFinite(ipad.Y) || !IsFinite(ipad.Z))
                 return false;
             // Near the walk and near the doubtful readings too: it does not show which of them is right, so the doubt stays.
             bool isUnclear = doubtful.Count > 0 && IsNear(doubtful[doubtful.Count - 1], ipad);
-            if (steps.Count > 0 && IsNear(last, ipad) && !isUnclear)
+            if (steps.Count > 0 && (isWatched || IsNear(last, ipad) && !isUnclear))
             {
                 doubtful.Clear();
                 Keep(ipad);

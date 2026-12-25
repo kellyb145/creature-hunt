@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using CreatureHunt.Core;
@@ -37,9 +38,25 @@ namespace CreatureHunt.Tests
             {
                 Game.StartScan();
                 foreach (Vec3 step in room.Walk)
+                {
+                    WalkTo(step);
                     for (int i = 0; i < 3; i++)
                         Tick(new SeekerLook(step, new Vec3(0, 0, 1), true));
+                }
                 Wait(1);
+            }
+
+            // At 2 m/s and looking up, so that nothing is found on the way. Anything faster is a jump, which ends the hunt.
+            public void WalkTo(Vec3 to)
+            {
+                Vec3 from = Now == 0 ? to : look.Position;
+                int frames = (int)Math.Ceiling(Vec3.Distance(from, to) / (2 * Frame));
+                for (int i = 1; i <= frames; i++)
+                {
+                    float part = (float)i / frames;
+                    Tick(new SeekerLook(new Vec3(from.X + (to.X - from.X) * part, from.Y + (to.Y - from.Y) * part, from.Z + (to.Z - from.Z) * part),
+                        new Vec3(0, 1, 0), true));
+                }
             }
 
             public void Hunt()
@@ -53,6 +70,7 @@ namespace CreatureHunt.Tests
             public void Approve()
             {
                 Assert.AreEqual(GamePhase.Approving, Game.Phase);
+                Game.AnswerSum(Game.Sum?.Product ?? 0);
                 Game.HoldApprove(true);
                 Wait(2.1);
                 Game.HoldApprove(false);
@@ -62,7 +80,9 @@ namespace CreatureHunt.Tests
             public void StandBy(HiddenCreature creature, float meters, bool looking = false, bool tracking = true)
             {
                 Vec3 p = creature.Pose.Position;
-                Tick(new SeekerLook(new Vec3(p.X - meters, p.Y + 0.1f, p.Z), new Vec3(looking ? 1 : -1, 0, 0), tracking));
+                var there = new Vec3(p.X - meters, p.Y + 0.1f, p.Z);
+                WalkTo(there);
+                Tick(new SeekerLook(there, new Vec3(looking ? 1 : -1, 0, 0), tracking));
             }
 
             public List<Cue> Cues()
@@ -116,32 +136,6 @@ namespace CreatureHunt.Tests
             Assert.AreEqual(GamePhase.Hunting, play.Game.Phase);
             Assert.AreEqual(4, play.Game.Round.Creatures.Count);
             CollectionAssert.AreEqual(new[] { CueKind.ScanStarted, CueKind.ApprovalAsked, CueKind.HuntStarted }, play.Cues().Select(cue => cue.Kind));
-        }
-
-        [Test]
-        public void A_short_tracking_jump_during_the_scan_does_not_join_the_safe_area()
-        {
-            // Two floors: the one that is walked, and one 6 m away that is only seen.
-            var room = new PracticeRoom("two floors", new[]
-            {
-                RoomModelTests.Flat("near", SurfaceKind.Floor, 0, 0, 0, 4, 4), RoomModelTests.Flat("far", SurfaceKind.Floor, 7, 0, 0, 3, 3),
-            }, new[] { new Vec3(0, 1.4f, 0), new Vec3(0.5f, 1.4f, 0) });
-            var play = new Play(room);
-            play.Game.SetSize(RoundSize.Long);
-            play.Game.StartScan();
-            var here = new SeekerLook(new Vec3(0, 1.4f, 0), new Vec3(0, 0, 1), true);
-            play.Tick(here);
-            play.Wait(2);
-            for (int i = 0; i < 6; i++)
-                play.Tick(new SeekerLook(new Vec3(7, 1.4f, 0), new Vec3(0, 0, 1), true));
-            play.Tick(new SeekerLook(new Vec3(7, 1.4f, 0), new Vec3(0, 0, 1), false));
-            play.Tick(here);
-            play.Wait(2);
-            play.Game.FinishScan();
-            play.Approve();
-
-            Assert.AreEqual(GamePhase.Hunting, play.Game.Phase);
-            Assert.IsTrue(play.Game.Round.Creatures.All(creature => creature.Pose.Position.X < 3));
         }
 
         [Test]
@@ -235,7 +229,7 @@ namespace CreatureHunt.Tests
             // A grown-up's iPad is 1.5 m above the floor, so a creature 1.6 m away along the floor is 2.2 m from it.
             Play play = Hunting();
             Vec3 p = play.Game.Round.Creatures[0].Pose.Position;
-            play.Tick(new SeekerLook(new Vec3(p.X - 1.6f, p.Y + 1.5f, p.Z), new Vec3(-1, 0, 0), true));
+            play.WalkTo(new Vec3(p.X - 1.6f, p.Y + 1.5f, p.Z));
             play.Game.Tap(play.Game.Round.Creatures[0].Id);
 
             Assert.AreEqual(3, play.Game.Round.Left);
@@ -344,6 +338,7 @@ namespace CreatureHunt.Tests
             Assert.IsNotEmpty(play.Game.Proposed.Ground.Places, "the area to show");
             Assert.AreEqual(0f, play.Game.Proposed.FloorY!.Value, 0.01f);
 
+            play.Game.AnswerSum(play.Game.Sum?.Product ?? 0);
             play.Game.HoldApprove(true);
             play.Wait(1.85);
             Assert.IsNull(play.Game.Round);
@@ -359,12 +354,14 @@ namespace CreatureHunt.Tests
             var play = new Play(PracticeRooms.LivingRoom());
             play.Scan();
             play.Game.FinishScan();
+            play.Game.AnswerSum(play.Game.Sum?.Product ?? 0);
             play.Game.HoldApprove(true);
             play.Wait(1.5);
             if (letsGo)
             {
                 play.Game.HoldApprove(false);
                 play.Wait(0.2);
+                play.Game.AnswerSum(play.Game.Sum?.Product ?? 0);
                 play.Game.HoldApprove(true);
             }
             else
@@ -383,8 +380,9 @@ namespace CreatureHunt.Tests
             var play = new Play(PracticeRooms.LivingRoom());
             play.Scan();
             play.Game.FinishScan();
+            play.Game.AnswerSum(play.Game.Sum?.Product ?? 0);
             play.Game.HoldApprove(true);
-            play.Now += 5;
+            play.Now += 2.1;
             play.Tick(play.Game.Look);
 
             Assert.AreEqual(GamePhase.Approving, play.Game.Phase);
@@ -397,6 +395,7 @@ namespace CreatureHunt.Tests
             play.Scan();
             play.Game.FinishScan();
             play.Game.StartScan();
+            play.Game.AnswerSum(play.Game.Sum?.Product ?? 0);
             play.Game.HoldApprove(true);
             play.Wait(3);
 

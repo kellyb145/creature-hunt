@@ -31,11 +31,13 @@ namespace CreatureHunt.Game
         AreaView area;
         bool isAway;
         string caption = "";
+        string approvalWords = "";
         Button main;
         Button scanAgain;
         Button level;
         Button size;
         Button approve;
+        readonly List<Button> answers = new List<Button>();
         Text status;
         Text words;
 
@@ -44,6 +46,9 @@ namespace CreatureHunt.Game
         public RectTransform MainButton => (RectTransform)main.transform;
         public RectTransform LevelButton => (RectTransform)level.transform;
         public RectTransform ApproveButton => (RectTransform)approve.transform;
+
+        /// <summary>The button with this answer to the grown-up's sum.</summary>
+        public RectTransform AnswerButton(int answer) => (RectTransform)answers[Game.Sum.Answers.ToList().IndexOf(answer)].transform;
 
         /// <summary>Starts from nothing, for a room that is not the one before.</summary>
         public void NewGame(int seed)
@@ -68,12 +73,23 @@ namespace CreatureHunt.Game
             AddApproval();
         }
 
-        // The grown-up's words and button, above the row of other buttons so that the finger that pressed Done is not on it.
+        // The grown-up's words, answers and button, above the row of other buttons so that the finger that pressed Done is not on it.
         void AddApproval()
         {
             approve = AddButton("Approve", 0, () => { });
             Place((RectTransform)approve.transform, new Vector2(0.25f, 0.13f), new Vector2(0.75f, 0.23f));
             approve.gameObject.AddComponent<HoldButton>().Changed += held => Game.HoldApprove(held);
+            for (int i = 0; i < GrownUpSum.AnswerCount; i++)
+            {
+                int place = i;
+                Button answer = AddButton("Answer " + (i + 1), 0, () =>
+                {
+                    if (Game.Sum != null)
+                        Game.AnswerSum(Game.Sum.Answers[place]);
+                });
+                Place((RectTransform)answer.transform, new Vector2(0.02f + i * 0.162f, 0.26f), new Vector2(0.17f + i * 0.162f, 0.36f));
+                answers.Add(answer);
+            }
             var panel = new GameObject("Approval words", typeof(RectTransform), typeof(Image));
             panel.transform.SetParent(canvas.transform, false);
             panel.GetComponent<Image>().color = new Color(0, 0, 0, 0.75f);
@@ -93,7 +109,8 @@ namespace CreatureHunt.Game
         {
             // Before the tick too, so that a new scan never starts with the old room's surfaces.
             PlayCues();
-            Game.Tick(Time.timeAsDouble, RoomSpace.LookFrom(source.Camera.transform, source.Space, source.IsTracking), source.Surfaces);
+            Game.Tick(Time.timeAsDouble, RoomSpace.LookFrom(source.Camera.transform, source.Space, source.IsTracking), source.Surfaces,
+                source.RoomNumber);
             ShowRound();
             ShowArea();
             foreach (Vector2 finger in NewTouches())
@@ -152,11 +169,13 @@ namespace CreatureHunt.Game
             }
         }
 
+        // While the iPad does not know its place, nothing is drawn: it would stand somewhere else in the real room.
         void ShowRound()
         {
-            if (shown == Game.Round)
+            HuntRound round = Game.ShowsCreatures ? Game.Round : null;
+            if (shown == round)
                 return;
-            shown = Game.Round;
+            shown = round;
             foreach (CreatureView view in views)
                 Destroy(view.gameObject);
             views.Clear();
@@ -172,6 +191,8 @@ namespace CreatureHunt.Game
 
         void ShowArea()
         {
+            if (area != null)
+                area.gameObject.SetActive(Game.Look.Tracking);
             if (areaShown == Game.Proposed)
                 return;
             areaShown = Game.Proposed;
@@ -179,7 +200,7 @@ namespace CreatureHunt.Game
                 Destroy(area.gameObject);
             area = areaShown == null ? null : AreaView.Make(source.Space, creatureMaterial, areaShown);
             if (areaShown != null)
-                words.text = ApprovalWords.For(areaShown, Game.Look.Position);
+                approvalWords = ApprovalWords.For(areaShown, Game.Look.Position);
         }
 
         static IEnumerable<Vector2> NewTouches()
@@ -241,14 +262,23 @@ namespace CreatureHunt.Game
 
             bool isApproving = Game.Phase == GamePhase.Approving;
             words.transform.parent.gameObject.SetActive(isApproving);
-            approve.gameObject.SetActive(isApproving);
+            approve.gameObject.SetActive(isApproving && Game.IsSumRight);
+            for (int i = 0; i < answers.Count; i++)
+            {
+                answers[i].gameObject.SetActive(isApproving && !Game.IsSumRight);
+                SetButton(answers[i], Game.Sum == null ? "" : Game.Sum.Answers[i].ToString(), Game.CanAnswerSum);
+            }
+            if (isApproving)
+                words.text = approvalWords + (Game.IsSumRight ? "" : $"\nGrown-up: how much is {Game.Sum.Question}?"
+                    + (Game.CanAnswerSum || !source.IsTracking ? "" : " Please wait a moment."));
             SetButton(approve, Game.Approved > 0 ? $"Keep holding... {Mathf.FloorToInt(Game.Approved * 100)}%"
                 : "This area is safe: hold for 2 seconds", source.IsTracking);
 
-            string found = Game.Round == null ? "" : $"Found {Game.Round.Creatures.Count - Game.Round.Left} of {Game.Round.Creatures.Count}\n";
+            string found = Game.Total == 0 ? "" : $"Found {Game.Found} of {Game.Total}\n";
+            string doubt = !Game.IsFloorInDoubt ? "" : "I cannot tell which is the floor. Scan again, away from stairs, beds and tables.\n";
             string lost = source.IsTracking ? "" : "The iPad has lost its place.\n";
             // The grown-up's words are in the same place.
-            status.text = isApproving ? "" : lost + found + caption;
+            status.text = isApproving ? "" : lost + found + doubt + caption;
         }
 
         Button AddButton(string name, int column, Action onClick)

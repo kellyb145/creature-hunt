@@ -16,7 +16,8 @@ namespace CreatureHunt.Core
                 + "Creatures hide only on the green squares. The blue line goes round the floor I chose, "
                 + $"{below} m below the iPad.\n"
                 + "Block off stairs, stoves, fireplaces and gates before children play.\n"
-                + "If green is on a bed or a table, or close to a drop or something hot, tap Scan again.";
+                + "If green is on a bed or a table, or close to a drop or something hot, tap Scan again.\n"
+                + "If all is safe, solve the sum and then hold the button.";
         }
     }
 }

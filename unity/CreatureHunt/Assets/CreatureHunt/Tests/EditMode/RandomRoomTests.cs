@@ -335,6 +335,7 @@ namespace CreatureHunt.Tests
                 }
                 if (game.Phase != GamePhase.Approving)
                     continue;
+                game.AnswerSum(game.Sum?.Product ?? 0);
                 game.HoldApprove(true);
                 for (int i = 0; i < 25; i++)
                     game.Tick(now += 0.1, game.Look, surfaces);

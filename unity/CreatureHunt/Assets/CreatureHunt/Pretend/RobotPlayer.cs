@@ -63,9 +63,15 @@ namespace CreatureHunt.Pretend
                     Scan(now, step);
                     break;
                 case GamePhase.Approving:
-                    if (pressesButtons && game.Proposed != asked)
+                    if (!pressesButtons)
+                        break;
+                    if (game.Sum != null && !game.IsSumRight)
+                        game.AnswerSum(game.Sum.Product);
+                    if (game.IsSumRight && game.Proposed != asked)
+                    {
                         game.HoldApprove(true);
-                    asked = game.Proposed;
+                        asked = game.Proposed;
+                    }
                     break;
                 case GamePhase.Hunting:
                     Hunt(now, step);

@@ -145,6 +145,13 @@ namespace CreatureHunt.Pretend
             yield return PressMain();
             Check(Game.Phase == GamePhase.Approving, name + ": the done button did nothing");
             yield return Save(name + "-0-approve");
+            yield return Answer(Game.Sum.Answers.First(answer => answer != Game.Sum.Product));
+            Check(!Game.IsSumRight && !Game.CanAnswerSum, name + ": a wrong answer was taken");
+            yield return Save(name + "-0b-wrong-answer");
+            yield return Until(() => Game.CanAnswerSum, name + ": no second try after a wrong answer");
+            yield return Answer(Game.Sum.Product);
+            Check(Game.IsSumRight, name + ": the right answer did nothing");
+            yield return Save(name + "-0c-right-answer");
             yield return Hold(director.ApproveButton.TransformPoint(director.ApproveButton.rect.center), 1.5f);
             Check(Game.Phase == GamePhase.Approving && Game.Round == null, name + ": 1.5 seconds were enough to approve");
             yield return Hold(director.ApproveButton.TransformPoint(director.ApproveButton.rect.center), 2.2f);
@@ -214,6 +221,8 @@ namespace CreatureHunt.Pretend
             yield return null;
             walker.enabled = false;
         }
+
+        IEnumerator Answer(int answer) => Click(director.AnswerButton(answer).TransformPoint(director.AnswerButton(answer).rect.center));
 
         IEnumerator PressMain() => Click(director.MainButton.TransformPoint(director.MainButton.rect.center));
 
