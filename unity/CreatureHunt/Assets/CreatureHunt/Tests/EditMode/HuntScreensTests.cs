@@ -4,6 +4,7 @@ using System.Linq;
 using CreatureHunt.Core;
 using CreatureHunt.Editor;
 using CreatureHunt.Game;
+using CreatureHunt.Pretend;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.EventSystems;
@@ -68,7 +69,13 @@ namespace CreatureHunt.Tests
                 if (piece == Piece.House)
                     Game.GoToStart();
                 if (piece == Piece.ScanAgain)
+                    Game.AskToScan();
+                if (piece == Piece.BeginScan)
                     Game.StartScan();
+                if (piece == Piece.Gear)
+                    Game.OpenSettings();
+                if (piece == Piece.Back)
+                    Game.CloseSettings();
             }
 
             public void Wait(double seconds)
@@ -77,7 +84,7 @@ namespace CreatureHunt.Tests
                 {
                     Child.Tick();
                     Screens.Tick(Game, (float)Child.Frame);
-                    foreach (Piece piece in new[] { Piece.House, Piece.Gear })
+                    foreach (Piece piece in new[] { Piece.House, Piece.Gear, Piece.BeginScan, Piece.Approve })
                         if (Screens.IsShown(piece))
                             Screens.Hold(piece).Tick((float)Child.Frame);
                 }
@@ -91,8 +98,11 @@ namespace CreatureHunt.Tests
             {
                 switch (screen)
                 {
+                    case HuntScreen.CallGrownUp:
+                        Game.AskToScan();
+                        break;
                     case HuntScreen.Scan:
-                        Game.StartScan();
+                        Game.ScanNow();
                         Child.Scan();
                         break;
                     case HuntScreen.Approve:
@@ -152,7 +162,7 @@ namespace CreatureHunt.Tests
         {
             using var player = new Player(icons);
             player.To(screen);
-            bool isForGrownUps = screen == HuntScreen.Approve || screen == HuntScreen.GrownUps;
+            bool isForGrownUps = screen == HuntScreen.Approve || screen == HuntScreen.GrownUps || screen == HuntScreen.CallGrownUp;
             Assert.AreEqual(isForGrownUps, player.Screens.GetComponentsInChildren<Text>().Length > 0);
         }
 
@@ -161,7 +171,7 @@ namespace CreatureHunt.Tests
         {
             using var player = new Player(icons);
             CollectionAssert.AreEquivalent(new[] { Piece.Play, Piece.Easy, Piece.Medium, Piece.Hard, Piece.Short, Piece.Normal, Piece.Long, Piece.Gear }, player.Shown());
-            player.Game.StartScan();
+            player.Game.ScanNow();
             player.Wait(0.1);
             CollectionAssert.AreEquivalent(new[] { Piece.House, Piece.ScanPaw, Piece.Walker }, player.Shown(), "no check before the scan is enough");
             player.To(HuntScreen.Scan);
@@ -183,11 +193,11 @@ namespace CreatureHunt.Tests
             Assert.IsNotNull(player.Game.Proposed);
             player.Screens.ApprovalWords = ApprovalWords.For(player.Game.Proposed, player.Game.Look.Position);
             player.Wait(0.1);
-            foreach (string danger in new[] { "stairs", "stoves", "fireplaces", "gates", "green squares", "blue line" })
+            foreach (string danger in new[] { "stairs", "stoves", "fireplaces", "gates", "green squares", "yellow", "blue line" })
                 StringAssert.Contains(danger, player.Words());
             StringAssert.Contains(player.Game.Sum.Question, player.Words());
             CollectionAssert.DoesNotContain(player.Shown(), Piece.Approve, "not before the sum is right");
-            CollectionAssert.DoesNotContain(player.Shown(), Piece.House, "nothing for a child to press");
+            CollectionAssert.Contains(player.Shown(), Piece.House, "a way out for a child who got here alone");
         }
 
         [Test]
@@ -198,10 +208,10 @@ namespace CreatureHunt.Tests
             player.Down(Piece.Approve);
             player.Wait(3);
             Assert.AreEqual(GamePhase.Approving, player.Game.Phase, "the sum comes first");
-            player.Game.AnswerSum(player.Game.Sum.Product);
+            player.Game.Solve();
             player.Wait(0.1);
             Assert.IsTrue(player.Screens.IsShown(Piece.Approve));
-            Assert.IsFalse(player.Screens.IsShown(Piece.Answer1));
+            Assert.IsFalse(player.Screens.IsShown(Piece.Key1));
 
             Finger finger = player.Down(Piece.Approve);
             player.Wait(1.9);
@@ -220,7 +230,86 @@ namespace CreatureHunt.Tests
             using var other = new Player(icons);
             other.To(HuntScreen.Approve);
             other.Screens.Press(Piece.ScanAgain);
-            Assert.AreEqual(GamePhase.Scanning, other.Game.Phase);
+            Assert.AreEqual(GamePhase.AskingGrownUp, other.Game.Phase);
+        }
+
+        [Test]
+        public void Approving_follows_the_finger_rules_of_the_house()
+        {
+            using var player = new Player(icons);
+            player.To(HuntScreen.Approve);
+            player.Game.Solve();
+            player.Wait(1);
+            List<Finger> hand = Enumerable.Range(0, 5).Select(number => player.Down(Piece.Approve, number)).ToList();
+            player.Wait(5);
+            Assert.AreEqual(0, player.Game.Approved, "five fingers on the button");
+            hand.Skip(1).ToList().ForEach(finger => finger.Up());
+            player.Wait(5);
+            Assert.AreEqual(0, player.Game.Approved, "the one that is left over of a hand");
+            hand[0].Up();
+
+            HoldButton.FingersDown = () => 3;
+            player.Down(Piece.Approve);
+            player.Wait(5);
+            Assert.AreEqual(0, player.Game.Approved, "one on the button and two beside it");
+            HoldButton.FingersDown = () => 2;
+            player.Wait(1);
+            HoldButton.FingersDown = () => 3;
+            player.Wait(0.1);
+            HoldButton.FingersDown = () => 2;
+            player.Wait(1.5);
+            Assert.AreEqual(GamePhase.Approving, player.Game.Phase, "the two seconds began anew");
+            player.Wait(0.6);
+            Assert.AreEqual(GamePhase.Hunting, player.Game.Phase);
+        }
+
+        [Test]
+        public void A_scan_begins_only_after_a_two_second_hold_on_a_still_screen()
+        {
+            using var player = new Player(icons);
+            player.To(HuntScreen.CallGrownUp);
+            CollectionAssert.AreEquivalent(new[] { Piece.Backdrop, Piece.House, Piece.Call, Piece.CallWords, Piece.BeginScan }, player.Shown());
+            Quaternion before = player.Screens.Find(Piece.Call).rotation;
+            Finger finger = player.Down(Piece.BeginScan);
+            player.Wait(1.8);
+            finger.Up();
+            player.Wait(1);
+            Assert.AreEqual(GamePhase.AskingGrownUp, player.Game.Phase);
+            Assert.AreEqual(before, player.Screens.Find(Piece.Call).rotation);
+            player.Down(Piece.BeginScan);
+            player.Wait(2.1);
+            Assert.AreEqual(GamePhase.Scanning, player.Game.Phase);
+        }
+
+        [Test]
+        public void Off_the_approved_floor_only_the_picture_of_a_grown_up_and_the_way_out_are_left()
+        {
+            using var player = new Player(icons);
+            player.To(HuntScreen.Hunt);
+            for (int i = 0; i < 50; i++)
+            {
+                player.Child.At = new Vec3(player.Child.At.X, player.Child.At.Y + 0.05f, player.Child.At.Z);
+                player.Wait(Child.Frame);
+            }
+            player.Wait(1);
+            CollectionAssert.AreEquivalent(new[] { Piece.House, Piece.Notice, Piece.NoticeWords }, player.Shown());
+        }
+
+        [Test]
+        public void The_keys_type_the_answer_and_wait_after_a_wrong_one()
+        {
+            using var player = new Player(icons);
+            player.To(HuntScreen.Approve);
+            for (Piece key = Piece.Key1; key <= Piece.Enter; key++)
+                Assert.IsTrue(player.Screens.CanPress(key), key.ToString());
+            player.Game.TypeDigit(4);
+            player.Wait(0.1);
+            StringAssert.Contains(player.Game.Sum.Question + "?   4_", player.Words());
+            player.Game.TypeDigit(4);
+            player.Game.EnterAnswer();
+            player.Wait(1.1);
+            StringAssert.Contains("wait 9 seconds", player.Words());
+            Assert.IsFalse(player.Screens.CanPress(Piece.Key1));
         }
 
         [Test]
@@ -340,6 +429,15 @@ namespace CreatureHunt.Tests
             player.Wait(1);
             Assert.AreEqual(HuntScreen.Start, player.Screens.Screen);
             player.To(HuntScreen.GrownUps);
+            Assert.IsFalse(player.Screens.IsShown(Piece.TestScreen), "the sum comes first");
+            Assert.IsFalse(player.Screens.IsShown(Piece.NewRoom));
+            Assert.IsTrue(player.Screens.IsShown(Piece.Key1));
+            player.Game.Solve();
+            player.Wait(0.1);
+            player.Screens.Press(Piece.TestScreen);
+            CollectionAssert.DoesNotContain(player.Pressed, Piece.TestScreen, "that was the last key hit twice");
+            player.Wait(1);
+            Assert.IsFalse(player.Screens.IsShown(Piece.Key1));
             StringAssert.Contains("abc1234", player.Words());
             StringAssert.Contains("Test screen", player.Words());
             StringAssert.Contains("Scan the room again", player.Words());

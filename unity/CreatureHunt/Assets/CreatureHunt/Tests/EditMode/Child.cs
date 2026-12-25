@@ -31,7 +31,7 @@ namespace CreatureHunt.Tests
         {
             var child = new Child();
             child.Game.SetLevel(level);
-            child.Game.StartScan();
+            child.Game.ScanNow();
             child.Scan();
             child.Approve();
             child.Cues.Clear();
@@ -52,7 +52,7 @@ namespace CreatureHunt.Tests
             Assert.AreEqual(GamePhase.Approving, Game.Phase);
             for (int i = 0; i < 100 && !Game.IsAreaReady; i++)
                 Tick();
-            Game.AnswerSum(Game.Sum.Product);
+            Game.Solve();
             Game.HoldApprove(true);
             Stand(2.05);
             Game.HoldApprove(false);

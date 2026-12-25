@@ -6,7 +6,8 @@ namespace CreatureHunt.Core
     public enum VoiceLine
     {
         Welcome, ScanFloor, ScanSafe, ScanMore, ScanDone, CheckArea, HuntStart, Found, FollowArrow, ComeCloser,
-        LookUp, LostLook, Rescan, Easy, Medium, Hard, Short, Normal, Long, Party, CameraOff, FloorInDoubt, TouchIt,
+        LookUp, LostLook, Easy, Medium, Hard, Short, Normal, Long, Party, CameraOff, FloorInDoubt, TouchIt,
+        CallGrownUp, GetGrownUp, ScanLost,
     }
 
     public static class VoiceLines
@@ -14,11 +15,11 @@ namespace CreatureHunt.Core
         /// <param name="species">Needed for Found only.</param>
         public static string Text(VoiceLine line, string species = "") => line switch
         {
-            VoiceLine.Welcome => "Let's go on a creature hunt!",
-            VoiceLine.ScanFloor => "Grown-ups first. Walk slowly and show me the floor.",
-            VoiceLine.ScanSafe => "Leave out stairs, pools and roads.",
-            VoiceLine.ScanMore => "Show me a little more of the room.",
-            VoiceLine.ScanDone => "All ready!",
+            VoiceLine.Welcome => "Hello! Welcome to the creature hunt!",
+            VoiceLine.ScanFloor => "Grown-up, please walk slowly and show me the floor.",
+            VoiceLine.ScanSafe => "Grown-up, please leave out stairs, pools and roads.",
+            VoiceLine.ScanMore => "Grown-up, please show me a little more of the room.",
+            VoiceLine.ScanDone => "Grown-up, I have seen enough. Please press the green button.",
             VoiceLine.CheckArea => "Grown-up, please look at the green and the yellow floor. Children will be led there. If all is safe, do the sum and hold the button.",
             VoiceLine.HuntStart => "The creatures are hiding. Go find them!",
             VoiceLine.Found => $"You found the {Species.SpokenName(species)}!",
@@ -26,8 +27,11 @@ namespace CreatureHunt.Core
             VoiceLine.ComeCloser => "You see it! Go a little closer.",
             VoiceLine.TouchIt => "It's right here! Touch it!",
             VoiceLine.LookUp => "Look up! Watch where you walk.",
-            VoiceLine.LostLook => "Hold on. Look around slowly.",
-            VoiceLine.Rescan => "Let's look at the room again.",
+            VoiceLine.LostLook => "Stand still. Look around slowly.",
+            VoiceLine.ScanLost => "Grown-up, I have lost my place. Please stand still and point me around slowly.",
+            // Before every scan. Whoever holds the iPad may be a child, who must not walk about to look for somebody.
+            VoiceLine.CallGrownUp => "Please stand still and call a grown-up! Grown-up, hold the green button, and we look at the room together.",
+            VoiceLine.GetGrownUp => "Stop! Please stand still and call a grown-up.",
             VoiceLine.Easy => "Easy.",
             VoiceLine.Medium => "Medium.",
             VoiceLine.Hard => "Hard.",
@@ -35,12 +39,13 @@ namespace CreatureHunt.Core
             VoiceLine.Normal => "A medium hunt.",
             VoiceLine.Long => "A big hunt.",
             VoiceLine.Party => "You found them all! Hooray!",
-            VoiceLine.CameraOff => "I can't see. Please get a grown-up.",
-            VoiceLine.FloorInDoubt => "I can't tell which is the floor. Please scan again, away from stairs, beds and tables.",
+            VoiceLine.CameraOff => "I can't see. Please stand still and call a grown-up.",
+            VoiceLine.FloorInDoubt => "Grown-up, I can't tell which is the floor. Please scan again, away from stairs, beds and tables.",
             _ => throw new ArgumentOutOfRangeException(nameof(line), line, null),
         };
 
         /// <summary>Lines about safety are always said to the end.</summary>
-        public static bool IsSafety(VoiceLine line) => line == VoiceLine.CameraOff || line == VoiceLine.LookUp || line == VoiceLine.LostLook || line == VoiceLine.Rescan;
+        public static bool IsSafety(VoiceLine line) => line == VoiceLine.CameraOff || line == VoiceLine.LookUp || line == VoiceLine.LostLook
+            || line == VoiceLine.CallGrownUp || line == VoiceLine.GetGrownUp;
     }
 }

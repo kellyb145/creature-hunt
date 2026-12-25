@@ -19,7 +19,7 @@ namespace CreatureHunt.Core
                     if (game.CanPlayAgain)
                         game.PlayAgain();
                     else
-                        game.StartScan();
+                        game.AskToScan();
                     break;
                 case GamePhase.Scanning:
                     game.FinishScan();

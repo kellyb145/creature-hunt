@@ -8,12 +8,15 @@ namespace CreatureHunt.Game
 {
     /// <summary>
     /// All the buttons and pictures. It shows what HuntGame holds and tells what was pressed, and decides nothing. A child who
-    /// plays cannot read, so there are words only on the two screens for grown-ups, and when the camera is off.
+    /// plays cannot read, so there are words only where a grown-up has something to do, and every one of those is said aloud too.
     /// </summary>
     public sealed class HuntScreens : MonoBehaviour
     {
         /// <summary>How long the house is held to leave.</summary>
         public const float SecondsToLeave = 2;
+
+        /// <summary>How long the green button is held before a scan begins.</summary>
+        public const float SecondsToBegin = 2;
 
         /// <summary>How long the gear is held to get to the grown-ups' screen.</summary>
         public const float SecondsForGear = 3;
@@ -25,9 +28,10 @@ namespace CreatureHunt.Game
         const float SecondsForLevels = 6;
         const float StepsPerSecond = 2.5f;
         const float NoticeInside = 0.62f;
-        static readonly Piece[] HeldPieces = { Piece.House, Piece.Gear };
+        static readonly Piece[] HeldPieces = { Piece.House, Piece.Gear, Piece.BeginScan };
         static readonly Color SlateColor = new Color32(70, 84, 102, 255), PanelColor = new Color32(28, 32, 39, 250),
-            Dim = new Color32(46, 52, 61, 255), Held = new Color32(40, 140, 70, 255), Calm = new Color32(36, 104, 56, 255);
+            Dim = new Color32(46, 52, 61, 255), Held = new Color32(40, 140, 70, 255), Calm = new Color32(36, 104, 56, 255),
+            BackdropColor = new Color32(52, 92, 130, 255);
 
         // What one place on the screen is made of. Most have only some of it.
         sealed class Widget
@@ -45,7 +49,7 @@ namespace CreatureHunt.Game
         string buildSha;
         PixelRect laidOutFor;
         int slots;
-        bool isLevelsOpen, isGrownUps, isAlone;
+        bool isLevelsOpen, isAlone, wasSumRight;
         float sinceChange = float.PositiveInfinity, sinceLevels, time;
 
         /// <summary>Something was tapped, or held long enough if it has to be held.</summary>
@@ -83,11 +87,16 @@ namespace CreatureHunt.Game
 
         internal HoldButton Hold(Piece piece) => widgets[piece].Hold;
 
-        /// <summary>Goes back to the start screen from the grown-ups' one, or closes the level pictures.</summary>
-        public void CloseExtras() => isLevelsOpen = isGrownUps = false;
+        /// <summary>Closes the level pictures.</summary>
+        public void CloseExtras() => isLevelsOpen = false;
 
         void MakeAll()
         {
+            // It hides the room: nobody shall walk toward something on this screen.
+            Image backdrop = MakePlain(Piece.Backdrop, BackdropColor).Plate;
+            backdrop.sprite = null;
+            backdrop.raycastTarget = true;
+            Fill(backdrop.rectTransform, -0.25f);
             MakePlain(Piece.Panel, PanelColor).Plate.raycastTarget = true;
 
             MakeButton(Piece.Play, Icons.Green, true, Icon.Play, 0.6f);
@@ -101,6 +110,11 @@ namespace CreatureHunt.Game
             MakeHeld(Piece.House, Icons.Blue, Icon.House, 0.62f, SecondsToLeave);
             MakeHeld(Piece.Gear, Icons.Pale, Icon.Gear, 0.66f, SecondsForGear);
 
+            MakePlated(Piece.Call, Icons.Orange, true, Icon.GrownUp, NoticeInside);
+            MakeWords(Piece.CallWords, TextAnchor.MiddleCenter);
+            widgets[Piece.CallWords].Words.text = "Grown-up: hold the green button for 2 seconds to look at the room.";
+            MakeHeld(Piece.BeginScan, Icons.Green, Icon.Tablet, 0.62f, SecondsToBegin);
+
             MakePlated(Piece.Walker, Icons.Sky, true, Icon.Walk1, 0.72f);
             MakeFilling(Piece.ScanPaw);
             for (int i = 0; i < HuntLayout.MostSlots; i++)
@@ -109,8 +123,8 @@ namespace CreatureHunt.Game
             MakeWords(Piece.Words, TextAnchor.UpperLeft);
             MakeWords(Piece.Question, TextAnchor.MiddleLeft);
             MakeWords(Piece.Build, TextAnchor.MiddleCenter);
-            for (Piece answer = Piece.Answer1; answer <= Piece.Answer6; answer++)
-                MakePlainButton(answer, "", SlateColor);
+            for (Piece key = Piece.Key1; key <= Piece.Enter; key++)
+                MakePlainButton(key, key == Piece.Delete ? "Delete" : key == Piece.Enter ? "OK" : HuntLayout.DigitOf(key).ToString(), SlateColor);
             MakeApprove();
             MakePlainButton(Piece.ScanAgain, "Scan again", SlateColor);
             MakePlainButton(Piece.TestScreen, "Test screen", SlateColor);
@@ -121,7 +135,6 @@ namespace CreatureHunt.Game
             MakePlated(Piece.Notice, Icons.Sky, true, Icon.Tablet, NoticeInside);
             MakePlain(Piece.NoticeWords, PanelColor);
             widgets[Piece.NoticeWords].Words = AddWords(widgets[Piece.NoticeWords].Place, TextAnchor.MiddleCenter);
-            widgets[Piece.NoticeWords].Words.text = ScreenMessages.For(Problem.CameraDenied);
             widgets[Piece.Build].Words.text = "For grown-ups" + (string.IsNullOrEmpty(buildSha) ? "" : "\nBuild " + buildSha);
 
             foreach (Widget widget in widgets.Values)
@@ -134,8 +147,6 @@ namespace CreatureHunt.Game
             time += seconds;
             sinceChange += seconds;
             sinceLevels += seconds;
-            if (game.Phase != GamePhase.Start)
-                isGrownUps = false;
             if (game.Phase != GamePhase.Hunting || sinceLevels > SecondsForLevels)
                 isLevelsOpen = false;
             Show(ScreenFor(game), Mathf.Min(game.Total, HuntLayout.MostSlots));
@@ -164,7 +175,14 @@ namespace CreatureHunt.Game
                 case HuntScreen.Party:
                     widgets[Piece.Play].Button.Pulses = true;
                     break;
+                case HuntScreen.GrownUps:
+                    ShowSettings(game);
+                    break;
             }
+            // What comes after the sum lies where the keys were, and the last key may be hit twice.
+            if (game.IsSumRight && !wasSumRight)
+                sinceChange = 0;
+            wasSumRight = game.IsSumRight;
             ShowNotice(game.Notice);
             foreach (Piece held in HeldPieces)
                 widgets[held].Fill.fillAmount = widgets[held].Hold.Part;
@@ -173,7 +191,8 @@ namespace CreatureHunt.Game
         // The last find is seen in the room before the party begins, so until then the hunt stays on the screen.
         HuntScreen ScreenFor(HuntGame game) => game.Phase switch
         {
-            GamePhase.Start => isGrownUps ? HuntScreen.GrownUps : HuntScreen.Start,
+            GamePhase.Start => game.IsInSettings ? HuntScreen.GrownUps : HuntScreen.Start,
+            GamePhase.AskingGrownUp => HuntScreen.CallGrownUp,
             GamePhase.Scanning => HuntScreen.Scan,
             GamePhase.Approving => HuntScreen.Approve,
             GamePhase.Party => game.IsDancing ? HuntScreen.Party : HuntScreen.Hunt,
@@ -245,34 +264,36 @@ namespace CreatureHunt.Game
 
         Sprite Walking() => icons[(int)(time * StepsPerSecond) % 2 == 0 ? Icon.Walk1 : Icon.Walk2];
 
-        // One big picture that moves: an iPad that looks around, somebody who walks on, a scan that begins anew, or a camera that
-        // is off. Only for that last one there are words too, as a grown-up has to turn it on again.
+        // One big picture: an iPad that looks around, somebody who walks on, a grown-up who is needed, or a camera that is off.
+        // For those last two there are words too, as a grown-up has to do something.
         void ShowNotice(Notice notice)
         {
             Widget widget = widgets[Piece.Notice];
             bool isShown = Screen != HuntScreen.GrownUps && notice != Notice.None && notice != Notice.FloorInDoubt;
             // Where nothing can be done before that, only the way out stays beside it.
-            isAlone = isShown && (notice == Notice.CameraOff || Screen == HuntScreen.Start || Screen == HuntScreen.Party);
+            isAlone = isShown && (notice == Notice.CameraOff || notice == Notice.GetGrownUp || Screen == HuntScreen.Start || Screen == HuntScreen.Party);
             if (isAlone)
                 foreach (KeyValuePair<Piece, Widget> other in widgets)
-                    if (other.Key != Piece.House && other.Key != Piece.Gear)
+                    if (other.Key != Piece.House && other.Key != Piece.Gear && other.Key != Piece.Backdrop)
                         other.Value.Place.gameObject.SetActive(false);
             widget.Place.gameObject.SetActive(isShown);
-            widgets[Piece.NoticeWords].Place.gameObject.SetActive(isShown && notice == Notice.CameraOff);
+            widgets[Piece.NoticeWords].Place.gameObject.SetActive(isShown && (notice == Notice.CameraOff || notice == Notice.GetGrownUp));
+            widgets[Piece.NoticeWords].Words.text = notice == Notice.CameraOff ? ScreenMessages.For(Problem.CameraDenied)
+                : "Grown-up: please hold the iPad where a child holds it, on the floor you checked. Then the hunt goes on.";
             if (!isShown)
                 return;
-            widget.Plate.sprite = icons.Plate(notice == Notice.ScanAgain ? Icons.Orange : Icons.Sky, isRound: true);
+            widget.Plate.sprite = icons.Plate(notice == Notice.GetGrownUp ? Icons.Orange : Icons.Sky, isRound: true);
             widget.Picture.sprite = notice switch
             {
                 Notice.LookAround => icons[Icon.Tablet],
-                Notice.ScanAgain => icons[Icon.Again],
+                Notice.GetGrownUp => icons[Icon.GrownUp],
                 Notice.CameraOff => icons[Icon.NoCamera],
                 _ => Walking(),
             };
             float swing = notice == Notice.LookAround ? Mathf.Sin(time * 2.2f) : 0;
             RectTransform picture = widget.Picture.rectTransform;
             picture.anchoredPosition = new Vector2(swing * 0.075f * widget.Place.sizeDelta.x, 0);
-            picture.localRotation = Quaternion.Euler(0, 0, notice == Notice.ScanAgain ? -time * 120 : swing * -10);
+            picture.localRotation = Quaternion.Euler(0, 0, swing * -10);
         }
 
         void ShowSlots(HuntGame game)
@@ -292,23 +313,38 @@ namespace CreatureHunt.Game
         {
             widgets[Piece.Words].Words.text = ApprovalWords;
             bool isRight = game.IsSumRight;
-            widgets[Piece.Question].Words.text = isRight ? "Look at the green squares once more." : !game.Look.Tracking ? "The iPad has lost its place."
-                : $"How much is {game.Sum?.Question}?" + (game.CanAnswerSum ? "" : "  Please wait.");
-            for (int i = 0; i < GrownUpSum.AnswerCount; i++)
-            {
-                Widget answer = widgets[Piece.Answer1 + i];
-                answer.Place.gameObject.SetActive(!isRight);
-                answer.Words.text = game.Sum == null ? "" : game.Sum.Answers[i].ToString();
-                answer.Button.IsOn = game.CanAnswerSum;
-                answer.Plate.color = game.CanAnswerSum ? SlateColor : Dim;
-                answer.Words.color = new Color(1, 1, 1, game.CanAnswerSum ? 1 : 0.4f);
-            }
+            ShowKeys(game, isRight ? "Look at the green and yellow floor once more." : !game.Look.Tracking ? "The iPad has lost its place." : null);
             Widget approve = widgets[Piece.Approve];
             approve.Place.gameObject.SetActive(isRight);
             approve.Plate.color = game.Look.Tracking ? Calm : Dim;
             approve.Fill.gameObject.SetActive(game.Approved > 0);
             approve.Fill.rectTransform.anchorMax = new Vector2(Mathf.Max(0.05f, game.Approved), 1);
             approve.Words.text = !game.Look.Tracking ? "Please wait" : game.Approved > 0 ? "Keep holding..." : "This area is safe:\nhold for 2 seconds";
+        }
+
+        void ShowSettings(HuntGame game)
+        {
+            ShowKeys(game, null);
+            foreach (Piece behind in new[] { Piece.Build, Piece.TestScreen, Piece.NewRoom })
+                widgets[behind].Place.gameObject.SetActive(game.IsSumRight);
+            if (game.IsSumRight)
+                widgets[Piece.Question].Place.gameObject.SetActive(false);
+        }
+
+        // The sum with what was typed so far, and the number pad, which goes away once the answer is right.
+        void ShowKeys(HuntGame game, string insteadOfSum)
+        {
+            GrownUpSum sum = game.Sum;
+            widgets[Piece.Question].Words.text = insteadOfSum ?? (sum == null ? "" : sum.Wait > 0
+                ? $"Not right. Please wait {Math.Ceiling(sum.Wait):0} seconds." : $"How much is {sum.Question}?   {sum.Typed.PadRight(2, '_')}");
+            for (Piece key = Piece.Key1; key <= Piece.Enter; key++)
+            {
+                Widget widget = widgets[key];
+                widget.Place.gameObject.SetActive(!game.IsSumRight);
+                widget.Button.IsOn = game.CanAnswerSum;
+                widget.Plate.color = game.CanAnswerSum ? SlateColor : Dim;
+                widget.Words.color = new Color(1, 1, 1, game.CanAnswerSum ? 1 : 0.4f);
+            }
         }
 
         void Tell(Piece piece)
@@ -324,13 +360,7 @@ namespace CreatureHunt.Game
                 case Piece.Easy:
                 case Piece.Medium:
                 case Piece.Hard:
-                case Piece.Back:
-                case Piece.TestScreen:
-                case Piece.NewRoom:
                     CloseExtras();
-                    break;
-                case Piece.Gear:
-                    isGrownUps = true;
                     break;
             }
             Pressed?.Invoke(piece);
@@ -428,6 +458,7 @@ namespace CreatureHunt.Game
             widget.Fill.color = Held;
             widget.Fill.type = Image.Type.Sliced;
             widget.Words = AddWords(widget.Place, TextAnchor.MiddleCenter);
+            // The same rules for fingers as for the house. The seconds are counted by the game, as the area has to be seen meanwhile.
             widget.Hold = widget.Place.gameObject.AddComponent<HoldButton>();
             widget.Hold.Changed += held => ApproveHeld?.Invoke(held);
         }

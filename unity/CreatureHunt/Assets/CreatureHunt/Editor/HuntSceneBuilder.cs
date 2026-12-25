@@ -30,7 +30,7 @@ namespace CreatureHunt.Editor
             ArRoomSource room = new GameObject("Room", typeof(ArRoomSource)).GetComponent<ArRoomSource>();
             HuntDirector director = new GameObject("Hunt", typeof(HuntDirector)).GetComponent<HuntDirector>();
             BareSceneBuilder.Wire(room, ("session", session), ("origin", origin), ("planes", origin.GetComponent<ARPlaneManager>()),
-                ("cameraManager", origin.Camera.GetComponent<ARCameraManager>()));
+                ("cameraManager", origin.Camera.GetComponent<ARCameraManager>()), ("anchors", origin.GetComponent<ARAnchorManager>()));
             BareSceneBuilder.Wire(director, ("roomSource", room), ("canvas", canvas), ("creatureMaterial", PretendSceneBuilder.SoftMaterial()));
             BareSceneBuilder.WireList(director, "creatureModels", CreatureImporter.LoadAll());
             SetBuild(director, buildSha);

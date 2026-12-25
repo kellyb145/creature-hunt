@@ -74,6 +74,18 @@ namespace CreatureHunt.Tests
                 StringAssert.Contains(word, text);
         }
 
+        [Test]
+        public void What_is_said_before_an_approval_speaks_to_the_grown_up_and_sends_no_child_walking()
+        {
+            foreach (VoiceLine line in new[] { VoiceLine.ScanFloor, VoiceLine.ScanSafe, VoiceLine.ScanMore, VoiceLine.ScanDone, VoiceLine.ScanLost, VoiceLine.FloorInDoubt, VoiceLine.CheckArea })
+                StringAssert.StartsWith("Grown-up, ", VoiceLines.Text(line), line.ToString());
+            foreach (VoiceLine line in new[] { VoiceLine.CallGrownUp, VoiceLine.GetGrownUp, VoiceLine.CameraOff })
+                StringAssert.Contains("stand still and call a grown-up", VoiceLines.Text(line), line.ToString());
+            foreach (VoiceLine line in new[] { VoiceLine.Welcome, VoiceLine.LostLook })
+                foreach (string word in new[] { "go", "walk", "find", "come" })
+                    CollectionAssert.DoesNotContain(VoiceLines.Text(line).ToLowerInvariant().Split(' ', '.', '!', ','), word, line.ToString());
+        }
+
         // A new creature needs a line in Species.cs, and nothing else.
         [Test]
         public void Every_species_has_a_name_that_can_be_said()
@@ -117,7 +129,7 @@ namespace CreatureHunt.Tests
         }
 
         [Test]
-        public void A_find_does_not_interrupt_a_safety_line([Values(VoiceLine.LookUp, VoiceLine.LostLook, VoiceLine.Rescan)] VoiceLine safety)
+        public void A_find_does_not_interrupt_a_safety_line([Values(VoiceLine.LookUp, VoiceLine.LostLook, VoiceLine.CallGrownUp, VoiceLine.GetGrownUp)] VoiceLine safety)
         {
             Add(0, safety);
             Add(1, VoiceLine.Found, "cow");

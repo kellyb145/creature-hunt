@@ -65,7 +65,7 @@ namespace CreatureHunt.Tests
                 Assert.AreEqual(GamePhase.Approving, Game.Phase);
                 for (int i = 0; i < 100 && !Game.IsAreaReady; i++)
                     Stand(Frame);
-                Game.AnswerSum(Game.Sum?.Product ?? 0);
+                Game.Solve();
                 Game.HoldApprove(true);
                 Stand(2.2);
                 Game.HoldApprove(false);
@@ -82,7 +82,7 @@ namespace CreatureHunt.Tests
             public void GoTo(GamePhase phase)
             {
                 Stand(0.2);
-                Game.StartScan();
+                Game.ScanNow();
                 ScanRoom();
                 if (phase == GamePhase.Approving)
                     Game.FinishScan();
@@ -122,9 +122,9 @@ namespace CreatureHunt.Tests
             Assert.IsNull(walker.Game.Round, "no creature is left to show or to tap");
             Assert.IsNull(walker.Game.Proposed);
             Assert.IsFalse(walker.Game.CanPlayAgain);
-            Assert.AreEqual(before == GamePhase.Start || before == GamePhase.Party ? before : GamePhase.Scanning, walker.Game.Phase);
+            Assert.AreEqual(before == GamePhase.Start || before == GamePhase.Party ? before : GamePhase.AskingGrownUp, walker.Game.Phase);
             walker.Game.Tap(1);
-            Assert.IsFalse(walker.Cues().Any(cue => cue != CueKind.ScanRestarted && cue != CueKind.ScanStarted), "a tap answers nothing");
+            Assert.IsFalse(walker.Cues().Any(cue => cue != CueKind.GrownUpAsked), "a tap answers nothing");
         }
 
         [Test]
@@ -202,6 +202,94 @@ namespace CreatureHunt.Tests
         }
 
         [Test]
+        public void Small_corrections_of_the_map_add_up([Values] bool up)
+        {
+            Walker walker = In(GamePhase.Hunting);
+            void Shift(float meters)
+            {
+                walker.Jump(up ? 0 : meters, up ? meters : 0);
+                walker.Stand(20);
+            }
+            Shift(0.18f);
+            Assert.AreEqual(GamePhase.Hunting, walker.Game.Phase);
+            Shift(-0.18f);
+            Shift(0.18f);
+            Assert.AreEqual(GamePhase.Hunting, walker.Game.Phase, "one that is taken back is gone");
+            Shift(0.18f);
+
+            Assert.IsNull(walker.Game.Round, "now every creature is 0.36 m from its place");
+        }
+
+        // How many readings PlaceGuard took before it said that the place is lost. At most ten seconds of them.
+        static double? LostAfter(double framesPerSecond, Func<double, Vec3> place)
+        {
+            var guard = new PlaceGuard();
+            for (int i = 0; i < 10 * framesPerSecond; i++)
+                if (guard.Tick(i / framesPerSecond, place(i / framesPerSecond), true))
+                    return i / framesPerSecond;
+            return null;
+        }
+
+        [Test]
+        public void Even_corrections_of_10_cm_add_up_while_the_child_walks([Values(30, 60)] int framesPerSecond)
+        {
+            // One every two seconds: the third makes 30 cm. The iPad moves at 0.8 m/s meanwhile.
+            double? lost = LostAfter(framesPerSecond, now => new Vec3((float)(0.1 * Math.Floor(now / 2)), 1.4f, (float)(0.8 * now)));
+            Assert.That(lost, Is.InRange(4.0, 6.1));
+        }
+
+        [Test]
+        public void Swinging_the_iPad_is_no_correction_at_any_speed_of_the_screen([Values(20, 30, 60)] int framesPerSecond, [Values] bool stutters)
+        {
+            // Stuttering, every fifth reading only gives the one before it again.
+            Vec3 Swing(double now) => new Vec3(0.4f * (float)(1 - Math.Cos(now * (stutters ? 2 : 4) * Math.PI)), 1.4f, 0);
+            Assert.IsNull(LostAfter(framesPerSecond, now =>
+            {
+                int frame = (int)Math.Round(now * framesPerSecond);
+                return Swing((stutters && frame % 5 == 4 ? frame - 1 : frame) / (double)framesPerSecond);
+            }));
+        }
+
+        [Test]
+        public void A_place_that_glides_away_faster_than_anyone_runs_is_lost([Values(30, 60)] int framesPerSecond)
+        {
+            // 1.2 m in 0.3 seconds, so smoothly that no step looks like a correction.
+            double? lost = LostAfter(framesPerSecond, now => new Vec3(0.6f * (float)(1 - Math.Cos(Math.PI * Math.Min(1, now / 0.3))), 1.4f, 0));
+            Assert.That(lost, Is.LessThan(0.5));
+        }
+
+        [Test]
+        public void Small_shifts_during_short_losses_add_up_too()
+        {
+            Walker walker = In(GamePhase.Hunting);
+            for (int i = 0; i < 2; i++)
+            {
+                Assert.AreEqual(GamePhase.Hunting, walker.Game.Phase);
+                walker.Stand(0.3, tracking: false);
+                // Nobody walks further than 0.53 m in that time.
+                walker.Jump(0.68f);
+                walker.Stand(5);
+            }
+
+            Assert.IsNull(walker.Game.Round);
+        }
+
+        [Test]
+        public void An_iPad_that_is_swung_about_is_no_correction()
+        {
+            // 80 cm to the side and back, twice a second: up to 5 m/s, faster than anyone runs.
+            Walker walker = In(GamePhase.Hunting);
+            Vec3 middle = walker.At;
+            for (int i = 0; i < 200; i++)
+            {
+                walker.At = new Vec3(middle.X + 0.4f * (float)(1 - Math.Cos(i * Frame * 4 * Math.PI)), middle.Y, middle.Z);
+                walker.Stand(Frame);
+            }
+
+            Assert.AreEqual(GamePhase.Hunting, walker.Game.Phase);
+        }
+
+        [Test]
         public void A_running_child_is_no_jump()
         {
             Walker walker = In(GamePhase.Hunting);
@@ -228,7 +316,7 @@ namespace CreatureHunt.Tests
         public void A_new_scan_forgets_the_old_room_and_its_creatures()
         {
             Walker walker = In(GamePhase.Hunting);
-            walker.Game.StartScan();
+            walker.Game.ScanNow();
             Assert.IsNull(walker.Game.Round);
 
             walker.Game.GoToStart();
@@ -250,14 +338,14 @@ namespace CreatureHunt.Tests
         {
             var floor = new[] { RoomModelTests.Flat("floor", SurfaceKind.Floor, 0, 0, 0, 8, 8) };
             var game = new HuntGame(Species.All, 1);
-            game.StartScan();
+            game.ScanNow();
             int restarts = -1;
             for (double now = 0; now < 60; now += 1 / 30.0)
             {
                 double angle = now * speed / 2.5;
                 game.Tick(now, new SeekerLook(new Vec3(2.5f * (float)Math.Cos(angle), 1.4f, 2.5f * (float)Math.Sin(angle)), Ahead, now % 10 < 10 - lost), floor);
                 while (game.TryTakeCue(out Cue cue))
-                    if (cue.Kind == CueKind.ScanStarted || cue.Kind == CueKind.ScanRestarted)
+                    if (cue.Kind == CueKind.ScanStarted || cue.Kind == CueKind.GrownUpAsked)
                         restarts++;
             }
 
@@ -280,7 +368,7 @@ namespace CreatureHunt.Tests
         {
             var walker = new Walker();
             walker.Stand(0.2);
-            walker.Game.StartScan();
+            walker.Game.ScanNow();
             walker.Cues();
             walker.RoomNumber++;
             // A new room can also be measured from somewhere else.
@@ -295,7 +383,7 @@ namespace CreatureHunt.Tests
         {
             var walker = new Walker();
             walker.Stand(0.2);
-            walker.Game.StartScan();
+            walker.Game.ScanNow();
             walker.RoomNumber++;
             walker.Stand(0.3);
             walker.Cues();
@@ -315,8 +403,11 @@ namespace CreatureHunt.Tests
             Walker walker = In(GamePhase.Hunting);
             if (!seesWhileLost)
                 walker.Seen = new RoomSurface[0];
+            walker.Stand(10, tracking: false);
+            CollectionAssert.AreEqual(new[] { CueKind.GrownUpAsked }, walker.Cues().Where(cue => cue != CueKind.Lost));
+            walker.Game.StartScan();
             walker.Stand(20, tracking: false);
-            CollectionAssert.AreEqual(new[] { CueKind.ScanRestarted }, walker.Cues().Where(cue => cue != CueKind.Lost));
+            CollectionAssert.AreEqual(new[] { CueKind.ScanStarted }, walker.Cues().Where(cue => cue != CueKind.Lost));
 
             walker.Jump(4);
             walker.Stand(Frame);
@@ -372,10 +463,11 @@ namespace CreatureHunt.Tests
                 Assert.AreEqual(1, walker.Game.Found);
                 Assert.AreEqual(4, walker.Game.Total);
                 walker.Jump(0, -0.6f);
+                walker.Game.StartScan();
                 walker.ScanRoom();
                 walker.Game.FinishScan();
                 Assert.IsNull(walker.Game.Round, "a grown-up has to approve again");
-                walker.Game.StartScan();
+                walker.Game.ScanNow();
                 walker.ScanRoom();
                 walker.Approve();
                 Assert.AreEqual(1, walker.Game.Found);
@@ -404,6 +496,7 @@ namespace CreatureHunt.Tests
             foreach (HiddenCreature creature in walker.Game.Round.Creatures.Take(3))
                 walker.Find(creature);
             walker.Stand(3, tracking: false);
+            walker.Game.StartScan();
             walker.ScanRoom();
             walker.Approve();
 
@@ -416,11 +509,11 @@ namespace CreatureHunt.Tests
         {
             Walker walker = In(GamePhase.Hunting);
             walker.Find(walker.Game.Round.Creatures[0]);
-            walker.Game.StartScan();
+            walker.Game.ScanNow();
             walker.Game.GoToStart();
             Assert.AreEqual(0, walker.Game.Total);
 
-            walker.Game.StartScan();
+            walker.Game.ScanNow();
             walker.ScanRoom();
             walker.Approve();
             Assert.AreEqual(4, walker.Game.Round.Creatures.Count);
@@ -435,7 +528,7 @@ namespace CreatureHunt.Tests
                 RoomModelTests.Flat("bed", SurfaceKind.Floor, 0, 0, 0, 3, 3), RoomModelTests.Flat("floor", SurfaceKind.Floor, 0, -0.45f, 2, 3, 1),
             };
             var game = new HuntGame(Species.All, 1);
-            game.StartScan();
+            game.ScanNow();
             for (double now = 0; now < 6; now += Frame)
                 game.Tick(now, new SeekerLook(new Vec3(0, 1.4f, (float)Math.Min(1.3, now / 2)), Ahead, true), surfaces);
 

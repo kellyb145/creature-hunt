@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using CreatureHunt.Core;
+using CreatureHunt.Pretend;
 using NUnit.Framework;
 
 namespace CreatureHunt.Tests
@@ -450,7 +451,7 @@ namespace CreatureHunt.Tests
                 while (Game.TryTakeCue(out Cue cue))
                 {
                     cues.Add(cue.Kind);
-                    if (cue.Kind == CueKind.ScanStarted || cue.Kind == CueKind.ScanRestarted)
+                    if (cue.Kind == CueKind.ScanStarted || cue.Kind == CueKind.GrownUpAsked)
                     {
                         walked = new List<(double, double)> { (x, z) };
                         // As the iPad does: everything is seen anew, from the place it has now.
@@ -507,7 +508,7 @@ namespace CreatureHunt.Tests
                 }
                 if (Game.Phase != GamePhase.Scanning)
                 {
-                    Game.StartScan();
+                    Game.ScanNow();
                     Tick();
                 }
                 (double x, double z) first = world.Walk[at = 0];
@@ -520,7 +521,7 @@ namespace CreatureHunt.Tests
                     return Game.Phase == GamePhase.Approving;
                 for (int i = 0; i < 1000 && !Game.IsAreaReady; i++)
                     Tick();
-                Game.AnswerSum(Game.Sum.Product);
+                Game.Solve();
                 Game.HoldApprove(true);
                 Frames(22);
                 Assert.AreEqual(GamePhase.Hunting, Game.Phase);
@@ -628,7 +629,7 @@ namespace CreatureHunt.Tests
                 Assert.IsNull(Game.Round);
                 Assert.IsNull(Game.Proposed);
                 Assert.IsFalse(Game.CanPlayAgain);
-                Assert.AreEqual(before == GamePhase.Start || before == GamePhase.Party ? before : GamePhase.Scanning, Game.Phase);
+                Assert.AreEqual(before == GamePhase.Start || before == GamePhase.Party ? before : GamePhase.AskingGrownUp, Game.Phase);
                 Assert.AreEqual((found, total), (Game.Found, Game.Total));
             }
 

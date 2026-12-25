@@ -17,8 +17,14 @@ namespace CreatureHunt.Tests
         {
             now = 0;
             var game = new HuntGame(Species.All, seed);
+            ScanAndAsk(game);
+            return game;
+        }
+
+        void ScanAndAsk(HuntGame game)
+        {
             var robot = new RobotPlayer(game, PracticeRooms.LivingRoom(), pressesButtons: false);
-            game.StartScan();
+            game.ScanNow();
             while (!robot.HasSeenRoom || !game.CanFinishScan)
             {
                 robot.Tick(now += Frame);
@@ -26,7 +32,6 @@ namespace CreatureHunt.Tests
             }
             game.FinishScan();
             Assert.AreEqual(GamePhase.Approving, game.Phase);
-            return game;
         }
 
         void Wait(HuntGame game, double seconds, bool tracking = true)
@@ -35,29 +40,70 @@ namespace CreatureHunt.Tests
                 game.Tick(now += Frame, new SeekerLook(game.Look.Position, game.Look.Forward, tracking), PracticeRooms.LivingRoom().Surfaces);
         }
 
-        static int Wrong(HuntGame game) => game.Sum.Answers.First(answer => answer != game.Sum.Product);
+        static void TypeWrong(HuntGame game) => game.TypeAnswer(game.Sum.Answer == 11 ? 12 : 11);
 
         [Test]
-        public void Every_sum_is_too_hard_for_a_small_child_and_has_one_right_answer()
+        public void Every_sum_is_too_hard_for_a_small_child()
         {
-            var places = new HashSet<int>();
             var sums = new HashSet<string>();
             for (int seed = 0; seed < 500; seed++)
             {
                 var sum = new GrownUpSum(new Random(seed));
-                Assert.That(sum.A, Is.InRange(6, 9));
-                Assert.That(sum.B, Is.InRange(6, 9));
-                Assert.AreEqual(sum.A * sum.B, sum.Product);
-                Assert.AreEqual(GrownUpSum.AnswerCount, sum.Answers.Count);
-                CollectionAssert.AllItemsAreUnique(sum.Answers);
-                Assert.AreEqual(1, sum.Answers.Count(answer => answer == sum.Product));
-                Assert.IsTrue(sum.Answers.All(answer => answer >= 20 && answer <= 99), "no answer stands out by its length");
-                places.Add(sum.Answers.ToList().IndexOf(sum.Product));
+                Assert.That(sum.Answer, Is.InRange(36, 81));
+                Assert.AreNotEqual(sum.Answer / 10, sum.Answer % 10, "one key hit twice is never right");
+                int[] parts = sum.Question.Split('x').Select(part => int.Parse(part)).ToArray();
+                Assert.AreEqual(sum.Answer, parts[0] * parts[1]);
                 sums.Add(sum.Question);
             }
+            Assert.AreEqual(16, sums.Count);
+        }
 
-            Assert.AreEqual(GrownUpSum.AnswerCount, places.Count, "the right answer can be on every button");
-            Assert.Greater(sums.Count, 10);
+        [Test]
+        public void The_answer_is_typed_and_can_be_mended()
+        {
+            var sum = new GrownUpSum(new Random(1));
+            sum.Delete();
+            sum.Enter();
+            Assert.AreEqual(0, sum.Wait, "nothing was typed yet");
+            sum.Type(0);
+            sum.Enter();
+            Assert.AreEqual("0", sum.Typed, "one digit is no answer yet");
+            sum.Delete();
+            sum.Type(sum.Answer / 10);
+            sum.Type(5);
+            sum.Type(7);
+            Assert.AreEqual(2, sum.Typed.Length, "a third digit is ignored");
+            sum.Delete();
+            sum.Type(sum.Answer % 10);
+            Assert.IsFalse(sum.IsRight, "not before it is entered");
+            sum.Enter();
+            Assert.IsTrue(sum.IsRight);
+        }
+
+        [Test]
+        public void Tapping_the_pad_at_random_hardly_ever_gets_through_in_two_minutes([Values(1.0, 3.0, 6.0)] double tapsInSecond)
+        {
+            const int children = 20000;
+            int through = 0;
+            var random = new Random(5);
+            for (int child = 0; child < children; child++)
+            {
+                var sum = new GrownUpSum(new Random(child));
+                for (double now = 0; now < 120 && !sum.IsRight; now += 1 / tapsInSecond)
+                {
+                    sum.Tick(now);
+                    int key = random.Next(12);
+                    if (key < 10)
+                        sum.Type(key);
+                    else if (key == 10)
+                        sum.Delete();
+                    else
+                        sum.Enter();
+                }
+                through += sum.IsRight ? 1 : 0;
+            }
+            Console.WriteLine($"{100.0 * through / children:0.0}% of {children} children got past the sum in 2 minutes, with {tapsInSecond} taps in a second");
+            Assert.Less(through, children * 0.05);
         }
 
         [Test]
@@ -71,7 +117,7 @@ namespace CreatureHunt.Tests
             Assert.AreEqual(0, game.Approved);
             Assert.IsFalse(game.IsSumRight);
 
-            game.AnswerSum(game.Sum.Product);
+            game.Solve();
             Wait(game, 10);
             Assert.AreEqual(GamePhase.Approving, game.Phase, "the finger was down before the answer");
         }
@@ -80,7 +126,7 @@ namespace CreatureHunt.Tests
         public void The_right_answer_and_then_the_hold_start_the_hunt()
         {
             HuntGame game = Approving();
-            game.AnswerSum(game.Sum.Product);
+            game.Solve();
             Assert.IsTrue(game.IsSumRight);
             Assert.IsNull(game.Round);
             Wait(game, 3);
@@ -97,29 +143,35 @@ namespace CreatureHunt.Tests
         public void A_wrong_answer_gives_a_new_sum_and_a_wait()
         {
             HuntGame game = Approving();
-            GrownUpSum first = game.Sum;
-            game.AnswerSum(Wrong(game));
-            Assert.AreNotEqual(first.Question, game.Sum.Question);
+            string first = game.Sum.Question;
+            TypeWrong(game);
+            Assert.AreNotEqual(first, game.Sum.Question);
+            Assert.AreEqual("", game.Sum.Typed);
             Assert.IsFalse(game.IsSumRight);
             Assert.IsFalse(game.CanAnswerSum);
 
-            GrownUpSum second = game.Sum;
-            game.AnswerSum(second.Product);
-            Assert.IsFalse(game.IsSumRight, "hitting every button quickly gets nobody through");
-            Assert.AreSame(second, game.Sum);
-            Wait(game, HuntGame.SecondsAfterWrongAnswer + 0.1);
+            string second = game.Sum.Question;
+            game.Solve();
+            Assert.IsFalse(game.IsSumRight, "hitting every key quickly gets nobody through");
+            Assert.AreEqual("", game.Sum.Typed);
+            Assert.AreEqual(second, game.Sum.Question);
+            game.Sum.Type(1);
+            Assert.AreEqual("", game.Sum.Typed);
+            Wait(game, 9.8);
+            Assert.IsFalse(game.CanAnswerSum);
+            Wait(game, 0.4);
             Assert.IsTrue(game.CanAnswerSum);
-            game.AnswerSum(second.Product);
+            game.Solve();
             Assert.IsTrue(game.IsSumRight);
         }
 
         [Test]
-        public void Each_wrong_answer_doubles_the_wait_up_to_a_minute()
+        public void Each_wrong_answer_doubles_the_wait()
         {
             HuntGame game = Approving();
-            foreach (double seconds in new double[] { 3, 6, 12, 24, 48, 60, 60 })
+            foreach (double seconds in new double[] { 10, 20, 40, 80, 160, 160 })
             {
-                game.AnswerSum(Wrong(game));
+                TypeWrong(game);
                 Wait(game, seconds - 0.2);
                 Assert.IsFalse(game.CanAnswerSum, $"{seconds} s");
                 Wait(game, 0.4);
@@ -128,12 +180,76 @@ namespace CreatureHunt.Tests
         }
 
         [Test]
+        public void Leaving_and_coming_back_does_not_shorten_the_wait([Values] bool toSettings)
+        {
+            HuntGame game = Approving();
+            TypeWrong(game);
+            Wait(game, 1);
+            game.GoToStart();
+            Assert.IsNull(game.Sum);
+            if (toSettings)
+                game.OpenSettings();
+            else
+                ScanAndAsk(game);
+            Assert.IsFalse(game.IsSumRight);
+            // A whole scan takes longer than the first wait.
+            Assert.AreEqual(!toSettings, game.CanAnswerSum);
+            Wait(game, 10);
+            Assert.IsTrue(game.CanAnswerSum);
+            TypeWrong(game);
+            Assert.AreEqual(20, game.Sum.Wait, 0.1, "the second wrong one");
+        }
+
+        [Test]
+        public void The_settings_are_behind_a_sum_each_time()
+        {
+            var game = new HuntGame(Species.All, 1);
+            game.OpenSettings();
+            Assert.IsTrue(game.IsInSettings);
+            Assert.IsFalse(game.IsSumRight);
+            game.Solve();
+            Assert.IsTrue(game.IsSumRight);
+            game.HoldApprove(true);
+            Assert.AreEqual(0, game.Approved, "this sum is not for an area");
+            game.CloseSettings();
+            Assert.IsNull(game.Sum);
+            game.OpenSettings();
+            Assert.IsFalse(game.IsSumRight);
+            game.AskToScan();
+            Assert.IsFalse(game.IsInSettings);
+        }
+
+        [Test]
+        public void The_approval_is_asked_for_again_while_nobody_does_anything()
+        {
+            HuntGame game = Approving();
+            int Asked()
+            {
+                int count = 0;
+                while (game.TryTakeCue(out Cue cue))
+                    count += cue.Kind == CueKind.ApprovalAsked ? 1 : 0;
+                return count;
+            }
+            Assert.AreEqual(1, Asked());
+            Wait(game, 47);
+            Assert.AreEqual(3, Asked());
+            for (int i = 0; i < 10; i++)
+            {
+                Wait(game, 5);
+                game.TypeDigit(1);
+            }
+            Assert.AreEqual(0, Asked(), "not while somebody types");
+            Wait(game, 16);
+            Assert.AreEqual(1, Asked());
+        }
+
+        [Test]
         public void Nothing_counts_as_an_answer_while_tracking_is_lost()
         {
             HuntGame game = Approving();
             Wait(game, 0.5, tracking: false);
             Assert.IsFalse(game.CanAnswerSum);
-            game.AnswerSum(game.Sum.Product);
+            game.Solve();
 
             Assert.IsFalse(game.IsSumRight);
         }
@@ -142,21 +258,14 @@ namespace CreatureHunt.Tests
         public void Every_new_area_needs_its_own_sum([Values] bool wasAway)
         {
             HuntGame game = Approving();
-            game.AnswerSum(game.Sum.Product);
+            game.Solve();
             if (wasAway)
                 game.WasAway();
             else
-                game.StartScan();
+                game.AskToScan();
             Assert.IsNull(game.Sum);
             Assert.IsFalse(game.IsSumRight);
-            var robot = new RobotPlayer(game, PracticeRooms.LivingRoom(), pressesButtons: false);
-            while (!robot.HasSeenRoom || !game.CanFinishScan)
-            {
-                robot.Tick(now += Frame);
-                game.Tick(now, robot.Look, PracticeRooms.LivingRoom().Surfaces);
-            }
-            game.FinishScan();
-            Assert.AreEqual(GamePhase.Approving, game.Phase);
+            ScanAndAsk(game);
             Assert.IsFalse(game.IsSumRight);
             game.HoldApprove(true);
             Wait(game, 3);
@@ -169,7 +278,8 @@ namespace CreatureHunt.Tests
         {
             var game = new HuntGame(Species.All, 1);
             Assert.IsNull(game.Sum);
-            game.AnswerSum(42);
+            game.TypeDigit(4);
+            game.EnterAnswer();
             Assert.IsFalse(game.CanAnswerSum);
             Assert.IsNotNull(Approving().Sum);
         }

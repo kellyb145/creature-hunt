@@ -87,7 +87,7 @@ namespace CreatureHunt.Tests
                 HuntDirector director = Object.FindFirstObjectByType<HuntDirector>();
                 AssertAllSet(director, "roomSource", "canvas", "creatureMaterial");
                 var source = (ArRoomSource)new SerializedObject(director).FindProperty("roomSource").objectReferenceValue;
-                AssertAllSet(source, "session", "origin", "planes", "cameraManager");
+                AssertAllSet(source, "session", "origin", "planes", "cameraManager", "anchors");
                 Assert.AreEqual("abc1234", new SerializedObject(director).FindProperty("buildSha").stringValue);
 
                 Assert.IsFalse(Object.FindFirstObjectByType<ARSession>().matchFrameRateRequested, "the game sets its own speed");

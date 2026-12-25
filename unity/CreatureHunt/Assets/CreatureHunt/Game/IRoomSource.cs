@@ -22,6 +22,14 @@ namespace CreatureHunt.Game
 
         bool IsCameraBlocked { get; }
 
+        /// <summary>
+        /// Keeps an eye on these places of the real room, in Space, instead of on those before. Null for none.
+        /// </summary>
+        void Watch(IReadOnlyList<Vec3> places);
+
+        /// <summary>Where the watched places are now, in the same order. NaN for one that is not known.</summary>
+        IReadOnlyList<Vec3> WatchedPlaces { get; }
+
         /// <summary>Forgets everything seen and starts over.</summary>
         void StartFreshScan();
 

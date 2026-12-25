@@ -293,7 +293,7 @@ namespace CreatureHunt.Tests
             void PlayCues()
             {
                 while (Game.TryTakeCue(out Cue cue))
-                    if (cue.Kind == CueKind.ScanStarted || cue.Kind == CueKind.ScanRestarted)
+                    if (cue.Kind == CueKind.ScanStarted)
                     {
                         AskReset();
                         Watch.StartedFresh();
@@ -331,7 +331,7 @@ namespace CreatureHunt.Tests
                 Game.FinishScan();
                 for (int i = 0; i < 100 && !Game.IsAreaReady; i++)
                     Step();
-                Game.AnswerSum(Game.Sum?.Product ?? 0);
+                Game.Solve();
                 Game.HoldApprove(true);
                 Wait(2.2);
                 Assert.AreEqual(GamePhase.Hunting, Game.Phase);
@@ -340,7 +340,7 @@ namespace CreatureHunt.Tests
             public PretendArKit Hunt()
             {
                 Wait(3);
-                Game.StartScan();
+                Game.ScanNow();
                 ScanRoom();
                 Approve();
                 return this;
@@ -361,8 +361,9 @@ namespace CreatureHunt.Tests
             kit.SessionFails = true;
             kit.Step();
             Assert.IsNull(kit.Game.Round);
-            Assert.AreEqual(GamePhase.Scanning, kit.Game.Phase);
+            Assert.AreEqual(GamePhase.AskingGrownUp, kit.Game.Phase);
 
+            kit.Game.StartScan();
             kit.ScanRoom();
             kit.Approve();
             Assert.LessOrEqual(kit.Resets, 4);
@@ -380,6 +381,7 @@ namespace CreatureHunt.Tests
             kit.Step();
             Assert.IsNull(kit.Game.Round);
 
+            kit.Game.StartScan();
             kit.ScanRoom();
             kit.Approve();
         }

@@ -9,8 +9,8 @@ using UnityEngine.InputSystem.Controls;
 namespace CreatureHunt.Game
 {
     /// <summary>
-    /// Tells when a finger goes down on a button and when it is lifted, slides off, or the button goes away. After WaitFor it
-    /// also tells when the button was held long enough, by one finger and not by a whole hand.
+    /// Tells when a button begins to be held, by one finger and not by a whole hand, and when that ends: the finger is lifted or
+    /// slides off, others come down, or the button goes away. After WaitFor it also tells when it was held long enough.
     /// </summary>
     public sealed class HoldButton : MonoBehaviour, IPointerDownHandler, IPointerUpHandler, IPointerExitHandler
     {
@@ -21,7 +21,7 @@ namespace CreatureHunt.Game
         const int MostFingers = 2;
 
         readonly HashSet<int> fingers = new HashSet<int>();
-        bool isHeld;
+        bool isHeld, wasLifted;
         HoldTimer timer;
         float seconds, held;
         Action onHeld;
@@ -44,7 +44,7 @@ namespace CreatureHunt.Game
         public void OnPointerDown(PointerEventData finger)
         {
             fingers.Add(finger.pointerId);
-            Set(true);
+            Look();
         }
 
         public void OnPointerUp(PointerEventData finger) => Lift(finger);
@@ -53,28 +53,38 @@ namespace CreatureHunt.Game
         void Lift(PointerEventData finger)
         {
             fingers.Remove(finger.pointerId);
-            Set(false);
+            wasLifted = true;
+            Look();
         }
 
         void Update() => Tick(Time.deltaTime);
 
         internal void Tick(float passed)
         {
+            Look();
             if (timer == null)
                 return;
             passed = Mathf.Min(passed, LongestFrame);
-            bool counts = isHeld && fingers.Count == 1 && FingersDown() <= MostFingers;
-            held = counts ? held + passed : 0;
-            if (timer.Tick(counts, passed))
+            held = isHeld ? held + passed : 0;
+            if (timer.Tick(isHeld, passed))
                 onHeld();
         }
 
         void OnDisable()
         {
             fingers.Clear();
+            wasLifted = false;
             held = 0;
             timer?.Tick(false, 0);
             Set(false);
+        }
+
+        // Of several fingers one may be left over. That one was not put down to hold the button.
+        void Look()
+        {
+            if (fingers.Count == 0)
+                wasLifted = false;
+            Set(fingers.Count == 1 && !wasLifted && FingersDown() <= MostFingers);
         }
 
         void Set(bool isDown)

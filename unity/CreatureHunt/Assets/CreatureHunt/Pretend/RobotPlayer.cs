@@ -17,6 +17,9 @@ namespace CreatureHunt.Pretend
         const double SettleSeconds = 1.0;
         const double WatchSeconds = 1.2;
 
+        // As long as a grown-up holds the button.
+        const double SecondsToHold = 2;
+
         readonly HuntGame game;
         readonly PracticeRoom room;
         readonly bool taps;
@@ -29,6 +32,7 @@ namespace CreatureHunt.Pretend
         double lastNow = double.NaN;
         double arrivedAt = double.NaN;
         double watchUntil = double.NaN;
+        double askedSince = double.NaN;
         int target;
         RoomModel asked;
 
@@ -64,7 +68,15 @@ namespace CreatureHunt.Pretend
             {
                 case GamePhase.Start:
                     if (pressesButtons)
-                        game.StartScan();
+                        game.AskToScan();
+                    break;
+                case GamePhase.AskingGrownUp:
+                    if (double.IsNaN(askedSince))
+                        askedSince = now;
+                    if (!pressesButtons || now - askedSince < SecondsToHold)
+                        break;
+                    askedSince = double.NaN;
+                    game.StartScan();
                     break;
                 case GamePhase.Scanning:
                     Scan(now, step);
@@ -72,8 +84,8 @@ namespace CreatureHunt.Pretend
                 case GamePhase.Approving:
                     if (!pressesButtons)
                         break;
-                    if (game.Sum != null && !game.IsSumRight)
-                        game.AnswerSum(game.Sum.Product);
+                    if (!game.IsSumRight)
+                        game.Solve();
                     if (game.IsSumRight && game.Proposed != asked)
                     {
                         game.HoldApprove(true);

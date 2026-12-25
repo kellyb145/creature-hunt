@@ -31,15 +31,32 @@ namespace CreatureHunt.Tests
             {
                 foreach (KeyValuePair<Piece, PixelRect> place in places)
                     Assert.IsTrue(place.Value.IsInside(safe), $"{screen} {place.Key} {place.Value}");
-                // The panel lies under what is on it, and the button to hold comes in place of the answers. The
-                // one to scan again comes only in place of the check, and a notice lies over everything on purpose.
-                Piece[] apart = places.Keys.Where(piece => piece != Piece.Panel && piece != Piece.Approve && piece != Piece.Restart && !HuntLayout.IsNotice(piece)).ToArray();
+                // The panel and the backdrop lie under what is on them. The button to scan again comes only in place of the
+                // check, what is behind the sum only in place of its keys, and a notice lies over everything on purpose.
+                Piece[] apart = places.Keys.Where(piece => piece != Piece.Panel && piece != Piece.Backdrop && piece != Piece.Restart && !HuntLayout.IsNotice(piece)
+                    && !IsBehindSum(piece)).ToArray();
                 foreach (Piece a in apart)
                     foreach (Piece b in apart.Where(b => b > a))
                         Assert.IsFalse(places[a].Overlaps(places[b]), $"{screen}: {a} {places[a]} and {b} {places[b]}");
-                if (places.ContainsKey(Piece.Approve))
-                    foreach (Piece other in new[] { Piece.Words, Piece.Question, Piece.ScanAgain })
-                        Assert.IsFalse(places[Piece.Approve].Overlaps(places[other]), other.ToString());
+                Piece[] behind = places.Keys.Where(IsBehindSum).Append(Piece.Back).Where(places.ContainsKey).ToArray();
+                foreach (Piece a in behind)
+                    foreach (Piece b in behind.Where(b => b > a))
+                        Assert.IsFalse(places[a].Overlaps(places[b]), $"{screen}: {a} and {b}");
+            }
+        }
+
+        static bool IsBehindSum(Piece piece) => piece == Piece.Build || piece == Piece.TestScreen || piece == Piece.NewRoom;
+
+        [Test]
+        public void The_button_that_approves_is_far_from_every_key()
+        {
+            foreach ((PixelRect safe, HuntScreen screen, IReadOnlyDictionary<Piece, PixelRect> places) in All().Where(one => one.screen == HuntScreen.Approve))
+            {
+                Piece[] keys = places.Keys.Where(HuntLayout.IsKey).ToArray();
+                Assert.AreEqual(12, keys.Length);
+                CollectionAssert.AreEquivalent(Enumerable.Range(0, 10), keys.Select(HuntLayout.DigitOf).Where(digit => digit != null));
+                foreach (Piece key in keys)
+                    Assert.Greater(places[key].X - places[Piece.Approve].Right, safe.Height * 0.04f, key.ToString());
             }
         }
 

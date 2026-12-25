@@ -5,7 +5,7 @@ using CreatureHunt.Core;
 namespace CreatureHunt.Game
 {
     /// <summary>What is on the screen. Levels is the hunt with the three level pictures over it.</summary>
-    public enum HuntScreen { Start, Scan, Approve, Hunt, Levels, Party, GrownUps }
+    public enum HuntScreen { Start, Scan, Approve, Hunt, Levels, Party, GrownUps, CallGrownUp }
 
     /// <summary>Everything that has a place on some screen. Slot1 is the first of the paws that fill during a hunt.</summary>
     public enum Piece
@@ -13,8 +13,9 @@ namespace CreatureHunt.Game
         Play, Easy, Medium, Hard, Short, Normal, Long, Gear,
         ScanPaw, Walker, Check, Restart, House, Level,
         Slot1, Slot2, Slot3, Slot4, Slot5, Slot6, Slot7, Slot8,
-        Panel, Words, Question, Answer1, Answer2, Answer3, Answer4, Answer5, Answer6, Approve, ScanAgain,
+        Panel, Words, Question, Key1, Key2, Key3, Key4, Key5, Key6, Key7, Key8, Key9, Delete, Key0, Enter, Approve, ScanAgain,
         Build, TestScreen, NewRoom, Back,
+        Backdrop, Call, CallWords, BeginScan,
         Notice, NoticeWords,
     }
 
@@ -31,11 +32,19 @@ namespace CreatureHunt.Game
         const float FromSide = 0.1f;
         const float TopButton = 0.125f;
         const float ApprovalWidth = 0.6f;
+        const float KeyHigh = 0.075f;
 
         public static bool IsForChildren(Piece piece) => piece <= Piece.Long || piece == Piece.Check || piece == Piece.Restart || piece == Piece.House || piece == Piece.Level;
 
         /// <summary>True for a picture that comes over everything else for a while.</summary>
         public static bool IsNotice(Piece piece) => piece == Piece.Notice || piece == Piece.NoticeWords;
+
+        /// <summary>True for a key of the number pad.</summary>
+        public static bool IsKey(Piece piece) => piece >= Piece.Key1 && piece <= Piece.Enter;
+
+        /// <summary>The digit on a key, or null when it is not a key with a digit.</summary>
+        public static int? DigitOf(Piece piece) =>
+            piece == Piece.Key0 ? 0 : piece >= Piece.Key1 && piece <= Piece.Key9 ? piece - Piece.Key1 + 1 : (int?)null;
 
         /// <param name="slots">How many paws there are to fill, for the hunt.</param>
         public static IReadOnlyDictionary<Piece, PixelRect> Compute(PixelRect area, HuntScreen screen, int slots = MostSlots)
@@ -69,7 +78,15 @@ namespace CreatureHunt.Game
                     Add(Piece.Check, width / 2, 0.21f, 0.3f, 0.3f);
                     Add(Piece.Restart, width / 2, 0.21f, 0.3f, 0.3f);
                     break;
+                case HuntScreen.CallGrownUp:
+                    Add(Piece.Backdrop, width / 2, 0.5f, width, 1);
+                    Add(Piece.House, side, top, TopButton, TopButton);
+                    Add(Piece.Call, width / 2, 0.67f, 0.52f, 0.52f);
+                    Add(Piece.CallWords, width / 2, 0.36f, 0.9f, 0.08f);
+                    Add(Piece.BeginScan, width / 2, 0.17f, 0.26f, 0.26f);
+                    break;
                 case HuntScreen.Approve:
+                    Add(Piece.House, side, top, TopButton, TopButton);
                     AddApproval(Add, width);
                     break;
                 case HuntScreen.Hunt:
@@ -88,6 +105,9 @@ namespace CreatureHunt.Game
                     break;
                 case HuntScreen.GrownUps:
                     Add(Piece.Panel, width / 2, 0.5f, 0.8f, 0.72f);
+                    // First the sum, and then in the same place what is behind it.
+                    Add(Piece.Question, width / 2, 0.79f, 0.66f, 0.07f);
+                    AddKeys(Add, width / 2, 0.735f, 0.66f);
                     Add(Piece.Build, width / 2, 0.77f, 0.7f, 0.1f);
                     Add(Piece.TestScreen, width / 2, 0.62f, 0.66f, 0.12f);
                     Add(Piece.NewRoom, width / 2, 0.47f, 0.66f, 0.12f);
@@ -102,19 +122,27 @@ namespace CreatureHunt.Game
             return places;
         }
 
-        // On the right, so that most of the area to judge stays in sight. The button to hold comes where the answers were.
+        // On the right, so that most of the area to judge stays in sight. The button to hold is beside the panel, far from every
+        // key, so that a finger still tapping on the keys does not come down on it.
         static void AddApproval(Action<Piece, float, float, float, float> add, float width)
         {
-            const float panel = ApprovalWidth, inside = 0.55f, gap = 0.015f, high = 0.1f;
+            const float panel = ApprovalWidth, inside = 0.55f, hold = 0.5f;
             float x = width - Margin - panel / 2;
             add(Piece.Panel, x, 0.5f, panel, 1 - 2 * Margin);
-            add(Piece.Words, x, 0.725f, inside, 0.46f);
-            add(Piece.Question, x, 0.445f, inside, 0.07f);
-            const float answer = (inside - 2 * gap) / 3;
-            for (int i = 0; i < GrownUpSum.AnswerCount; i++)
-                add(Piece.Answer1 + i, x + (i % 3 - 1) * (answer + gap), 0.35f - i / 3 * (high + gap), answer, high);
-            add(Piece.Approve, x, 0.2925f, inside, 2 * high + gap);
-            add(Piece.ScanAgain, x, 0.105f, inside, high);
+            add(Piece.Words, x, 0.755f, inside, 0.41f);
+            add(Piece.Question, x, 0.51f, inside, 0.06f);
+            AddKeys(add, x, 0.47f, inside);
+            add(Piece.Approve, FromSide * width + hold / 2, 0.13f, hold, 0.17f);
+            add(Piece.ScanAgain, x, 0.0825f, inside, KeyHigh);
+        }
+
+        // Four rows as on a phone, down from the top.
+        static void AddKeys(Action<Piece, float, float, float, float> add, float x, float top, float wide)
+        {
+            const float beside = 0.015f, below = 0.012f;
+            float key = (wide - 2 * beside) / 3;
+            for (int i = 0; i <= Piece.Enter - Piece.Key1; i++)
+                add(Piece.Key1 + i, x + (i % 3 - 1) * (key + beside), top - KeyHigh / 2 - i / 3 * (KeyHigh + below), key, KeyHigh);
         }
     }
 }

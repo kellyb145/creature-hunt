@@ -26,9 +26,11 @@ namespace CreatureHunt.Ar
         [SerializeField] XROrigin origin;
         [SerializeField] ARPlaneManager planes;
         [SerializeField] ARCameraManager cameraManager;
+        [SerializeField] ARAnchorManager anchors;
 
         readonly RoomWatch watch = new RoomWatch();
         IReadOnlyList<RoomSurface> surfaces = new List<RoomSurface>();
+        IReadOnlyList<ARAnchor> watched = new ARAnchor[0];
         bool surfacesChanged;
         long picture;
 
@@ -41,6 +43,47 @@ namespace CreatureHunt.Ar
 
         /// <summary>True once the iPad has named at least one surface.</summary>
         public bool HasLabels => surfaces.Any(surface => surface.Kind != SurfaceKind.Other);
+
+        public IReadOnlyList<Vec3> WatchedPlaces => watched
+            .Select(anchor => anchor == null ? new Vec3(float.NaN, float.NaN, float.NaN) : RoomSpace.ToCore(Space.InverseTransformPoint(anchor.transform.position)))
+            .ToList();
+
+        /// <summary>ARKit holds each anchor to its spot of the real room, also when it corrects its map.</summary>
+        public void Watch(IReadOnlyList<Vec3> places)
+        {
+            foreach (ARAnchor anchor in watched)
+                if (anchor != null)
+                    anchors.TryRemoveAnchor(anchor);
+            var next = new ARAnchor[places?.Count ?? 0];
+            watched = next;
+            for (int i = 0; i < next.Length; i++)
+                AddAnchor(next, i, Space.TransformPoint(RoomSpace.ToUnity(places[i])));
+        }
+
+        // An anchor that ARKit does not give is a place that is not known. The game then goes by the others.
+        async void AddAnchor(ARAnchor[] into, int index, Vector3 place)
+        {
+            try
+            {
+                if (anchors.subsystem == null || !anchors.subsystem.running)
+                {
+                    Debug.LogWarning("The approved area is not watched: there are no anchors.");
+                    return;
+                }
+                Result<ARAnchor> result = await anchors.TryAddAnchorAsync(new Pose(place, Quaternion.identity));
+                if (!result.status.IsSuccess())
+                    Debug.LogWarning("One place of the approved area is not watched: ARKit gave no anchor.");
+                else if (watched == into)
+                    into[index] = result.value;
+                else
+                    anchors.TryRemoveAnchor(result.value);
+            }
+            catch (System.Exception problem)
+            {
+                // Nobody waits for this, so it would be lost.
+                Debug.LogException(problem);
+            }
+        }
 
         public void StartFreshScan()
         {

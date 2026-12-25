@@ -12,7 +12,7 @@ namespace CreatureHunt.Tests
         public void The_scan_is_called_good_once_and_not_as_soon_as_it_could_be_finished()
         {
             var child = new Child();
-            child.Game.StartScan();
+            child.Game.ScanNow();
             while (!child.Game.CanFinishScan)
                 child.Stand(0.1);
             child.Stand(1);
@@ -24,7 +24,7 @@ namespace CreatureHunt.Tests
             child.Stand(30);
             Assert.AreEqual(1, child.When(CueKind.ScanGood).Count());
 
-            child.Game.StartScan();
+            child.Game.ScanNow();
             Assert.AreEqual(0, child.Game.ScanFill);
         }
 
@@ -32,7 +32,7 @@ namespace CreatureHunt.Tests
         public void Who_stands_still_in_a_scan_that_could_be_finished_is_told_after_20_seconds()
         {
             var child = new Child();
-            child.Game.StartScan();
+            child.Game.ScanNow();
             while (!child.Game.CanFinishScan)
                 child.Stand(0.1);
             double from = child.Now;
@@ -44,7 +44,7 @@ namespace CreatureHunt.Tests
         public void A_room_with_nowhere_to_hide_never_looks_full()
         {
             var child = new Child(PracticeRooms.AlmostNothing());
-            child.Game.StartScan();
+            child.Game.ScanNow();
             child.Scan();
             child.Stand(60);
             Assert.LessOrEqual(child.Game.ScanFill, ScanProgress.MostBeforeReady);
@@ -95,7 +95,7 @@ namespace CreatureHunt.Tests
             child.Find(second);
             CollectionAssert.AreEqual(new[] { first.Species, second.Species }, child.Game.FoundSpecies);
 
-            child.Game.StartScan();
+            child.Game.ScanNow();
             child.Scan();
             child.Approve();
             CollectionAssert.AreEqual(new[] { first.Species, second.Species }, child.Game.FoundSpecies, "a new scan keeps the finds");
@@ -122,7 +122,7 @@ namespace CreatureHunt.Tests
             child.Stand(1.5, tracking: false);
             child.Game.PlayAgain();
             child.Stand(3, tracking: false);
-            Assert.AreEqual(GamePhase.Scanning, child.Game.Phase, "the room is given up, so it needs a new scan");
+            Assert.AreEqual(GamePhase.AskingGrownUp, child.Game.Phase, "the room is given up, so it needs a new scan");
         }
     }
 }

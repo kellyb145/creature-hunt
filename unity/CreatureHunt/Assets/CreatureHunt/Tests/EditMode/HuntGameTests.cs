@@ -36,7 +36,7 @@ namespace CreatureHunt.Tests
 
             public void Scan()
             {
-                Game.StartScan();
+                Game.ScanNow();
                 foreach (Vec3 step in room.Walk)
                 {
                     WalkTo(step);
@@ -72,19 +72,19 @@ namespace CreatureHunt.Tests
                 Assert.AreEqual(GamePhase.Approving, Game.Phase);
                 for (int i = 0; i < 100 && !Game.IsAreaReady; i++)
                     Wait(Frame);
-                Game.AnswerSum(Game.Sum?.Product ?? 0);
+                Game.Solve();
                 Game.HoldApprove(true);
                 Wait(2.1);
                 Game.HoldApprove(false);
             }
 
-            // Stands to the side of a creature, at the creature's height, looking at it or away from it.
+            // Stands to the side of a creature, looking at it or away from it.
             public void StandBy(HiddenCreature creature, float meters, bool looking = false, bool tracking = true)
             {
                 Vec3 p = creature.Pose.Position;
-                var there = new Vec3(p.X - meters, p.Y + 0.1f, p.Z);
+                var there = new Vec3(p.X - meters, p.Y + 0.7f, p.Z);
                 WalkTo(there);
-                Tick(new SeekerLook(there, new Vec3(looking ? 1 : -1, 0, 0), tracking));
+                Tick(new SeekerLook(there, looking ? new Vec3(meters, -0.6f, 0) : new Vec3(-1, 0, 0), tracking));
             }
 
             public List<Cue> Cues()
@@ -350,7 +350,7 @@ namespace CreatureHunt.Tests
             Assert.IsNotEmpty(play.Game.Proposed.Ground.Places, "the area to show");
             Assert.AreEqual(0f, play.Game.Proposed.FloorY!.Value, 0.01f);
 
-            play.Game.AnswerSum(play.Game.Sum?.Product ?? 0);
+            play.Game.Solve();
             play.Game.HoldApprove(true);
             play.Wait(1.85);
             Assert.IsNull(play.Game.Round);
@@ -366,14 +366,14 @@ namespace CreatureHunt.Tests
             var play = new Play(PracticeRooms.LivingRoom());
             play.Scan();
             play.Game.FinishScan();
-            play.Game.AnswerSum(play.Game.Sum?.Product ?? 0);
+            play.Game.Solve();
             play.Game.HoldApprove(true);
             play.Wait(1.5);
             if (letsGo)
             {
                 play.Game.HoldApprove(false);
                 play.Wait(0.2);
-                play.Game.AnswerSum(play.Game.Sum?.Product ?? 0);
+                play.Game.Solve();
                 play.Game.HoldApprove(true);
             }
             else
@@ -392,7 +392,7 @@ namespace CreatureHunt.Tests
             var play = new Play(PracticeRooms.LivingRoom());
             play.Scan();
             play.Game.FinishScan();
-            play.Game.AnswerSum(play.Game.Sum?.Product ?? 0);
+            play.Game.Solve();
             play.Game.HoldApprove(true);
             play.Now += 2.1;
             play.Tick(play.Game.Look);
@@ -406,8 +406,8 @@ namespace CreatureHunt.Tests
             var play = new Play(PracticeRooms.LivingRoom());
             play.Scan();
             play.Game.FinishScan();
-            play.Game.StartScan();
-            play.Game.AnswerSum(play.Game.Sum?.Product ?? 0);
+            play.Game.ScanNow();
+            play.Game.Solve();
             play.Game.HoldApprove(true);
             play.Wait(3);
 
@@ -446,7 +446,7 @@ namespace CreatureHunt.Tests
         }
 
         [Test]
-        public void A_jump_that_lasts_starts_the_scan_over()
+        public void A_jump_that_lasts_ends_the_scan()
         {
             var play = new Play(PracticeRooms.LivingRoom());
             play.Scan();
@@ -455,10 +455,10 @@ namespace CreatureHunt.Tests
             for (int i = 0; i < 12; i++)
                 play.Tick(there);
 
-            Assert.AreEqual(GamePhase.Scanning, play.Game.Phase);
-            CollectionAssert.AreEqual(new[] { CueKind.ScanRestarted }, play.Cues().Select(cue => cue.Kind));
+            Assert.AreEqual(GamePhase.AskingGrownUp, play.Game.Phase);
+            CollectionAssert.AreEqual(new[] { CueKind.GrownUpAsked }, play.Cues().Select(cue => cue.Kind));
             play.Wait(3);
-            Assert.IsEmpty(play.Cues(), "it starts over once");
+            Assert.IsEmpty(play.Cues(), "it ends once");
         }
 
         [Test]
@@ -481,7 +481,7 @@ namespace CreatureHunt.Tests
             Assert.IsFalse(play.Game.CanPlayAgain);
             Assert.IsFalse(play.Game.CanFinishScan);
             Assert.IsNull(play.Game.Proposed);
-            Assert.AreEqual(at == GamePhase.Start || at == GamePhase.Party ? at : GamePhase.Scanning, play.Game.Phase);
+            Assert.AreEqual(at == GamePhase.Start || at == GamePhase.Party ? at : GamePhase.AskingGrownUp, play.Game.Phase);
         }
 
         [Test]
@@ -563,7 +563,7 @@ namespace CreatureHunt.Tests
                     game.Tick(now, new SeekerLook(new Vec3(x, 1.4f, 0), new Vec3(0, 0, 1), true), none);
             }
             Stand(0, 0.25, 0);
-            game.StartScan();
+            game.ScanNow();
             game.TryTakeCue(out _);
             Stand(0.3, 2, 3);
 

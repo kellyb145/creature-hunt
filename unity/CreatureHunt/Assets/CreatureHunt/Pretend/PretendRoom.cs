@@ -21,6 +21,7 @@ namespace CreatureHunt.Pretend
 
         readonly Dictionary<RoomSurface, (Mesh mesh, Color32[] colors)> drawn = new Dictionary<RoomSurface, (Mesh, Color32[])>();
         readonly List<GameObject> pieces = new List<GameObject>();
+        IReadOnlyList<Vec3> watched = new Vec3[0];
         PretendScan scan;
         bool scanning;
         int colored;
@@ -38,6 +39,18 @@ namespace CreatureHunt.Pretend
 
         /// <summary>Set to act as an iPad on which the camera was turned off.</summary>
         public bool IsCameraBlocked { get; set; }
+
+        /// <summary>Set to act as an iPad that found out its map was wrong by this much.</summary>
+        public Vec3 MapCorrection { get; set; }
+
+        public IReadOnlyList<Vec3> WatchedPlaces =>
+            watched.Select(p => new Vec3(p.X + MapCorrection.X, p.Y + MapCorrection.Y, p.Z + MapCorrection.Z)).ToList();
+
+        public void Watch(IReadOnlyList<Vec3> places)
+        {
+            watched = places ?? new Vec3[0];
+            MapCorrection = default;
+        }
 
         public void StartFreshScan()
         {

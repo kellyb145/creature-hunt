@@ -154,12 +154,18 @@ namespace CreatureHunt.Pretend
             Game.SetLevel(Level.Medium);
             yield return Hold(Middle(Piece.Gear), 3.2f);
             yield return WaitForScreen(HuntScreen.GrownUps);
-            yield return Save(name + "2-grown-ups");
+            yield return Save(name + "2-grown-ups-sum");
+            Game.Solve();
+            yield return new WaitForSeconds(0.6f);
+            yield return Save(name + "2b-grown-ups");
             yield return Press(Piece.Back);
             yield return WaitForScreen(HuntScreen.Start);
             yield return Save(name + "1b-start-medium");
 
             robot = new RobotPlayer(Game, practice, taps: true);
+            yield return Until(() => Game.Phase == GamePhase.AskingGrownUp, name + ": no grown-up was asked for");
+            yield return new WaitForSeconds(0.6f);
+            yield return Save(name + "2c-call-a-grown-up");
             yield return Until(() => Game.Phase == GamePhase.Scanning && !Game.CanFinishScan, name + ": no scan");
             yield return new WaitForSeconds(0.6f);
             yield return Save(name + "3-scan-begins");
@@ -170,9 +176,22 @@ namespace CreatureHunt.Pretend
             yield return Until(() => Game.IsScanGood, name + ": the scan was never good");
             yield return new WaitForSeconds(0.5f);
             yield return Save(name + "5-scan-good");
-            yield return Until(() => Game.Phase == GamePhase.Approving, name + ": nobody was asked to approve");
-            yield return new WaitForSeconds(0.2f);
+            robot = new RobotPlayer(Game, practice, pressesButtons: false);
+            Game.FinishScan();
+            yield return new WaitForSeconds(0.6f);
             yield return Save(name + "6-approve");
+            Game.TypeDigit(4);
+            yield return new WaitForSeconds(0.2f);
+            yield return Save(name + "6b-approve-typing");
+            Game.TypeDigit(4);
+            Game.EnterAnswer();
+            yield return new WaitForSeconds(1.2f);
+            yield return Save(name + "6c-approve-wrong");
+            yield return Until(() => Game.CanAnswerSum, name + ": no second try");
+            Game.Solve();
+            yield return new WaitForSeconds(0.6f);
+            yield return Save(name + "6d-approve-right");
+            robot = new RobotPlayer(Game, practice, taps: true);
             yield return Until(() => Game.Approved > 0.4f, name + ": nobody approved");
             yield return Save(name + "7-approve-held");
             yield return Until(() => Game.Phase == GamePhase.Hunting, name + ": no hunt");
@@ -185,6 +204,7 @@ namespace CreatureHunt.Pretend
             yield return Save(name + "9-levels");
             yield return OnPlain(Color.white, name + "9b-levels-on-white");
             yield return OnPlain(Color.black, name + "9c-levels-on-black");
+            yield return GoUpstairs(name + "8a-");
             yield return LoseTrackingForLong(name + "8b-", practice);
             yield return Until(() => Game.Phase == GamePhase.Party, name + ": the round did not end", 600);
             yield return WaitForScreen(HuntScreen.Party);
@@ -195,7 +215,35 @@ namespace CreatureHunt.Pretend
             yield return ShowPoorRooms(name + "b-");
         }
 
-        // First 3 seconds, which end the hunt, and then 25 more: a new scan is asked for, and then to look around.
+        // With the iPad 1.5 m higher and back again.
+        IEnumerator GoUpstairs(string name)
+        {
+            RobotPlayer before = robot;
+            robot = null;
+            Transform eye = room.Camera.transform;
+            Vector3 usual = eye.position;
+            CreatureView[] creatures = director.Views.ToArray();
+            for (int i = 0; i < 30; i++)
+            {
+                eye.position += Vector3.up * 0.05f;
+                yield return null;
+            }
+            yield return new WaitForSeconds(1.2f);
+            Check(director.Views.All(view => !view.gameObject.activeSelf), name + ": creatures show upstairs");
+            Check(Game.Notice == Notice.GetGrownUp, name + ": nobody is told to call a grown-up");
+            yield return Save(name + "1-upstairs");
+            for (int i = 0; i < 30; i++)
+            {
+                eye.position -= Vector3.up * 0.05f;
+                yield return null;
+            }
+            eye.position = usual;
+            yield return new WaitForSeconds(0.5f);
+            Check(Game.Phase == GamePhase.Hunting && creatures.SequenceEqual(director.Views), name + ": it does not go on by itself");
+            robot = before;
+        }
+
+        // First 3 seconds, which end the hunt, and then a new scan while the iPad is still lost.
         IEnumerator LoseTrackingForLong(string name, PracticeRoom practice)
         {
             int found = Game.Found;
@@ -206,9 +254,13 @@ namespace CreatureHunt.Pretend
             yield return OnPlain(Color.white, name + "1b-paused-on-white");
             yield return OnPlain(Color.black, name + "1c-paused-on-black");
             yield return new WaitForSeconds(1.5f);
-            Check(Game.Phase == GamePhase.Scanning, name + ": no new scan after 3 seconds");
-            yield return Save(name + "2-scan-again");
-            yield return new WaitForSeconds(22);
+            Check(Game.Phase == GamePhase.AskingGrownUp, name + ": no grown-up is asked for after 3 seconds");
+            yield return Save(name + "2-call-a-grown-up");
+            yield return new WaitForSeconds(0.5f);
+            robot = null;
+            yield return Hold(Middle(Piece.BeginScan), 2.2f);
+            Check(Game.Phase == GamePhase.Scanning, name + ": holding the green button did nothing");
+            yield return new WaitForSeconds(6);
             Check(Game.Notice == Notice.LookAround, name + ": nobody is told to look around");
             yield return Save(name + "3-still-lost");
             room.TrackingLost = false;
@@ -247,14 +299,14 @@ namespace CreatureHunt.Pretend
                 new[] { new Vec3(0, 1.85f, 0), new Vec3(0, 1.85f, 1.3f) });
             room.Open(doubt);
             director.NewGame(33);
-            Game.StartScan();
+            Game.ScanNow();
             robot = new RobotPlayer(Game, doubt, pressesButtons: false);
             yield return Until(() => Game.Notice == Notice.FloorInDoubt, name + ": the game is sure of the floor");
             yield return new WaitForSeconds(0.3f);
             yield return Save(name + "3-floor-in-doubt");
             robot = null;
             yield return Press(Piece.Restart);
-            Check(Game.Phase == GamePhase.Scanning && Game.Notice != Notice.FloorInDoubt, name + ": scan again did nothing");
+            Check(Game.Phase == GamePhase.AskingGrownUp && Game.Notice != Notice.FloorInDoubt, name + ": scan again did nothing");
         }
 
         // As if the camera saw nothing but bright light, or the dark.
@@ -341,21 +393,29 @@ namespace CreatureHunt.Pretend
             yield return Click(Middle(Piece.Medium));
             Check(Game.Level == Level.Medium, name + ": the level button did nothing");
             yield return Press(Piece.Play);
-            Check(Game.Phase == GamePhase.Scanning, name + ": the scan button did nothing");
+            Check(Game.Phase == GamePhase.AskingGrownUp, name + ": the play button did nothing");
+            yield return WaitForScreen(HuntScreen.CallGrownUp);
+            yield return Hold(Middle(Piece.BeginScan), 1.5f);
+            Check(Game.Phase == GamePhase.AskingGrownUp, name + ": 1.5 seconds were enough to begin a scan");
+            yield return Hold(Middle(Piece.BeginScan), 2.2f);
+            Check(Game.Phase == GamePhase.Scanning, name + ": holding the green button did nothing");
             yield return Until(() => robot.HasSeenRoom && Game.CanFinishScan, name + ": the scan was never enough");
             yield return Press(Piece.Check);
             Check(Game.Phase == GamePhase.Approving, name + ": the done button did nothing");
             yield return WaitForScreen(HuntScreen.Approve);
             yield return Save(name + "-0-approve");
-            yield return Answer(Game.Sum.Answers.First(answer => answer != Game.Sum.Product));
+            yield return Answer(44);
             Check(!Game.IsSumRight && !Game.CanAnswerSum, name + ": a wrong answer was taken");
             yield return Save(name + "-0b-wrong-answer");
             yield return Until(() => Game.CanAnswerSum, name + ": no second try after a wrong answer");
             // From here a finger, as on the iPad.
             finger = InputSystem.AddDevice<Touchscreen>("Robot finger");
             yield return new WaitForSeconds(0.2f);
-            yield return Touch(Middle(AnswerPiece(Game.Sum.Product)), 0);
+            foreach (char digit in Game.Sum.Answer.ToString())
+                yield return Touch(Middle(KeyOf(digit)), 0);
+            yield return Touch(Middle(Piece.Enter), 0);
             Check(Game.IsSumRight, name + ": the right answer did nothing");
+            yield return new WaitForSeconds(0.1f);
             yield return Save(name + "-0c-right-answer");
             yield return Hold(Middle(Piece.Approve), 1.5f);
             Check(Game.Phase == GamePhase.Approving && Game.Round == null, name + ": 1.5 seconds were enough to approve");
@@ -429,16 +489,21 @@ namespace CreatureHunt.Pretend
         // There is no test screen on the PC, so all that can be seen is that it was asked for.
         IEnumerator TryGear(string name)
         {
-            AppScreens.TestScreenWasLast = false;
+            string opened = null;
+            Action<string> before = AppScreens.Load;
+            AppScreens.Load = scene => opened = scene;
             yield return Hold(Middle(Piece.Gear), 2.5f);
             Check(director.Screens.Screen == HuntScreen.Start, name + ": 2.5 seconds on the gear were enough");
             yield return Hold(Middle(Piece.Gear), 3.2f);
             Check(director.Screens.Screen == HuntScreen.GrownUps, name + ": holding the gear did nothing");
             yield return WaitForScreen(HuntScreen.GrownUps);
             yield return Save(name + "-start-grown-ups");
+            Check(!director.Screens.IsShown(Piece.TestScreen), name + ": the test screen can be opened without the sum");
+            yield return Answer(Game.Sum.Answer);
+            yield return new WaitForSeconds(0.6f);
             yield return Press(Piece.TestScreen);
-            Check(AppScreens.TestScreenWasLast, name + ": the test screen was not asked for");
-            AppScreens.TestScreenWasLast = false;
+            Check(opened == AppScreens.TestScene, name + ": the test screen was not asked for");
+            AppScreens.Load = before;
             yield return WaitForScreen(HuntScreen.Start);
         }
 
@@ -485,9 +550,14 @@ namespace CreatureHunt.Pretend
             walker.enabled = false;
         }
 
-        IEnumerator Answer(int answer) => Click(Middle(AnswerPiece(answer)));
+        IEnumerator Answer(int answer)
+        {
+            foreach (char digit in answer.ToString())
+                yield return Press(KeyOf(digit));
+            yield return Press(Piece.Enter);
+        }
 
-        Piece AnswerPiece(int answer) => Piece.Answer1 + Game.Sum.Answers.ToList().IndexOf(answer);
+        static Piece KeyOf(char digit) => digit == '0' ? Piece.Key0 : Piece.Key1 + (digit - '1');
 
         IEnumerator Press(Piece piece) => Click(Middle(piece));
 

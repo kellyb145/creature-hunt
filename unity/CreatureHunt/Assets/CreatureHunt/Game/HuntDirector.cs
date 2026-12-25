@@ -1,5 +1,4 @@
 using System;
-using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 using CreatureHunt.Core;
@@ -41,11 +40,18 @@ namespace CreatureHunt.Game
         TargetRing ring;
         HuntRound shown;
         RoomModel areaShown;
+        IReadOnlyList<Vec3> watched;
         AreaView area;
         ScanDots dots;
         StageShow show;
         Icons icons;
         bool isAway;
+
+        /// <summary>The seconds the game goes by, and those since the frame before. Tests put something else here.</summary>
+        internal static Func<double> Clock = () => Time.timeAsDouble;
+        internal static Func<float> Step = () => Time.deltaTime;
+
+        static double Now => Clock();
 
         public HuntGame Game { get; private set; }
         internal CreatureFactory Factory => factory;
@@ -118,22 +124,48 @@ namespace CreatureHunt.Game
                 case Piece.House:
                     Game.GoToStart();
                     break;
-                case Piece.ScanAgain:
-                case Piece.Restart:
-                case Piece.NewRoom:
+                case Piece.BeginScan:
                     Game.StartScan();
                     break;
+                case Piece.ScanAgain:
+                case Piece.Restart:
+                    Game.AskToScan();
+                    break;
+                case Piece.NewRoom:
+                    if (Game.IsSumRight)
+                        Game.AskToScan();
+                    break;
                 case Piece.TestScreen:
+                    if (!Game.IsSumRight)
+                        break;
+                    Game.CloseSettings();
                     AppScreens.OpenTest();
                     break;
                 case Piece.Level:
+                    sounds.Play(Sound.Tap);
+                    break;
                 case Piece.Gear:
+                    Game.OpenSettings();
+                    sounds.Play(Sound.Tap);
+                    break;
                 case Piece.Back:
+                    Game.CloseSettings();
+                    sounds.Play(Sound.Tap);
+                    break;
+                case Piece.Delete:
+                    Game.DeleteDigit();
+                    sounds.Play(Sound.Tap);
+                    break;
+                case Piece.Enter:
+                    Game.EnterAnswer();
                     sounds.Play(Sound.Tap);
                     break;
                 default:
-                    if (piece >= Piece.Answer1 && piece <= Piece.Answer6 && Game.Sum != null)
-                        Game.AnswerSum(Game.Sum.Answers[piece - Piece.Answer1]);
+                    if (HuntLayout.DigitOf(piece) is int digit)
+                    {
+                        Game.TypeDigit(digit);
+                        sounds.Play(Sound.Tap);
+                    }
                     break;
             }
         }
@@ -141,22 +173,10 @@ namespace CreatureHunt.Game
         void Answer(VoiceLine line)
         {
             sounds.Play(Sound.Tap);
-            voice.Answer(line, Time.timeAsDouble);
+            voice.Answer(line, Now);
         }
 
-        // Not in Start: when the app opens in the test screen, this scene is closed again before its first frame.
-        IEnumerator WelcomeOnce()
-        {
-            yield return null;
-            if (Game.Phase == GamePhase.Start)
-                voice.Add(VoiceLine.Welcome, "", Time.timeAsDouble);
-        }
-
-        void Start()
-        {
-            StartCoroutine(WelcomeOnce());
-            AppScreens.OpenLast();
-        }
+        void Start() => voice.Add(VoiceLine.Welcome, "", Now);
 
         // The iPad's voice would go on in the next scene.
         void OnDisable() => voice?.Silence();
@@ -175,7 +195,7 @@ namespace CreatureHunt.Game
         void Tell(VoiceLine line, Sound sound, string species = "")
         {
             sounds.Play(sound);
-            voice.Add(line, species, Time.timeAsDouble);
+            voice.Add(line, species, Now);
         }
 
         void OnApplicationPause(bool paused)
@@ -192,7 +212,13 @@ namespace CreatureHunt.Game
             // Before the tick too, so that a new scan never starts with the old room's surfaces.
             PlayCues();
             Game.IsCameraBlocked = source.IsCameraBlocked;
-            Game.Tick(Time.timeAsDouble, RoomSpace.LookFrom(source.Camera.transform, source.Space, source.IsTracking), source.Surfaces,
+            if (watched != Game.PlacesToWatch)
+            {
+                watched = Game.PlacesToWatch;
+                source.Watch(watched);
+            }
+            Game.WatchedPlaces = source.WatchedPlaces;
+            Game.Tick(Now, RoomSpace.LookFrom(source.Camera.transform, source.Space, source.IsTracking), source.Surfaces,
                 source.RoomNumber);
             ShowRound();
             ShowHints();
@@ -201,13 +227,13 @@ namespace CreatureHunt.Game
                 Touch(finger);
             PlayCues();
             TalkAboutScan();
-            voice.Tick(Time.timeAsDouble);
-            Screens.Tick(Game, Time.deltaTime);
-            show.Tick(Game, Time.deltaTime);
+            voice.Tick(Now);
+            Screens.Tick(Game, Step());
+            show.Tick(Game, Step());
             stage.Show(show.IsShown || arrow.IsVisible, hidesRoom: show.IsShown);
         }
 
-        void Touch(Vector2 finger)
+        internal void Touch(Vector2 finger)
         {
             if (IsOverButton(finger))
                 return;
@@ -226,10 +252,10 @@ namespace CreatureHunt.Game
         {
             if (Game.Phase != GamePhase.Scanning)
                 return;
-            if (Time.timeAsDouble >= scanSafeAt)
+            if (Now >= scanSafeAt)
             {
                 scanSafeAt = double.PositiveInfinity;
-                voice.Add(VoiceLine.ScanSafe, "", Time.timeAsDouble);
+                voice.Add(VoiceLine.ScanSafe, "", Now);
             }
         }
 
@@ -237,7 +263,7 @@ namespace CreatureHunt.Game
         {
             source.StartFreshScan();
             source.SetScanning(true);
-            scanSafeAt = Time.timeAsDouble + SecondsUntilScanSafe;
+            scanSafeAt = Now + SecondsUntilScanSafe;
         }
 
         void PlayCues()
@@ -252,11 +278,15 @@ namespace CreatureHunt.Game
                         BeginScan();
                         Tell(VoiceLine.ScanFloor, Sound.Tap);
                         break;
-                    case CueKind.ScanRestarted:
-                        BeginScan();
+                    case CueKind.GrownUpAsked:
+                        source.SetScanning(false);
                         // What was being said is about a hunt or an area that is gone.
                         voice.Silence();
-                        Tell(VoiceLine.Rescan, Sound.Tap);
+                        Tell(VoiceLine.CallGrownUp, Sound.Tap);
+                        break;
+                    case CueKind.WrongHeight:
+                        voice.Silence();
+                        Tell(VoiceLine.GetGrownUp, Sound.Tap);
                         break;
                     case CueKind.ApprovalAsked:
                         source.SetScanning(false);
@@ -295,31 +325,33 @@ namespace CreatureHunt.Game
                         sounds.Play(Sound.Tap);
                         break;
                     case CueKind.RingShown:
-                        voice.Add(VoiceLine.TouchIt, "", Time.timeAsDouble);
+                        voice.Add(VoiceLine.TouchIt, "", Now);
                         break;
                     case CueKind.ArrowShown:
-                        voice.Add(VoiceLine.FollowArrow, "", Time.timeAsDouble);
+                        voice.Add(VoiceLine.FollowArrow, "", Now);
                         break;
                     case CueKind.Beat:
                         sounds.Play(Sound.Beat);
                         break;
                     case CueKind.LookUp:
-                        voice.Add(VoiceLine.LookUp, "", Time.timeAsDouble);
+                        voice.Add(VoiceLine.LookUp, "", Now);
                         break;
                     case CueKind.ScanGood:
                         Tell(VoiceLine.ScanDone, Sound.Found);
                         break;
                     case CueKind.Lost:
-                        voice.Add(VoiceLine.LostLook, "", Time.timeAsDouble);
+                        // Before the approval it is a grown-up who holds the iPad.
+                        bool isGrownUp = Game.Phase == GamePhase.Scanning || Game.Phase == GamePhase.Approving;
+                        voice.Add(isGrownUp ? VoiceLine.ScanLost : VoiceLine.LostLook, "", Now);
                         break;
                     case CueKind.ScanMore:
-                        voice.Add(VoiceLine.ScanMore, "", Time.timeAsDouble);
+                        voice.Add(VoiceLine.ScanMore, "", Now);
                         break;
                     case CueKind.FloorInDoubt:
-                        voice.Add(VoiceLine.FloorInDoubt, "", Time.timeAsDouble);
+                        voice.Add(VoiceLine.FloorInDoubt, "", Now);
                         break;
                     case CueKind.CameraOff:
-                        voice.Add(VoiceLine.CameraOff, "", Time.timeAsDouble);
+                        voice.Add(VoiceLine.CameraOff, "", Now);
                         break;
                     case CueKind.PartyDance:
                         Tell(VoiceLine.Party, Sound.Party);
@@ -350,9 +382,9 @@ namespace CreatureHunt.Game
                 ring.HideAtOnce();
                 arrow.HideAtOnce();
             }
-            ring.Tick(target == null ? (Vector3?)null : target.transform.localPosition, Time.deltaTime);
-            arrow.Tick(hints.ShowArrow, hints.ArrowDegrees, Time.deltaTime);
-            footprints.Tick(hints, Game.Look.Position, Time.deltaTime);
+            ring.Tick(target == null ? (Vector3?)null : target.transform.localPosition, Step());
+            arrow.Tick(hints.ShowArrow, hints.ArrowDegrees, Step());
+            footprints.Tick(hints, Game.Look.Position, Step());
             dots.Tick(Game);
         }
 
@@ -370,7 +402,7 @@ namespace CreatureHunt.Game
         {
             shown = Game.Round;
             foreach (CreatureView view in views)
-                Destroy(view.gameObject);
+                Clear.Away(view.gameObject);
             views.Clear();
             if (shown == null)
                 return;
@@ -392,7 +424,7 @@ namespace CreatureHunt.Game
                 return;
             areaShown = proposed;
             if (area != null)
-                Destroy(area.gameObject);
+                Clear.Away(area.gameObject);
             area = areaShown == null ? null : AreaView.Make(source.Space, creatureMaterial, areaShown);
             if (areaShown != null)
                 Screens.ApprovalWords = ApprovalWords.For(areaShown, Game.Look.Position);

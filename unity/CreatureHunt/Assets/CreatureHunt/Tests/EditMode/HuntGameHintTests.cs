@@ -85,7 +85,7 @@ namespace CreatureHunt.Tests
                 var child = new Child(seed: seed);
                 child.Game.SetLevel(Level.Hard);
                 child.Game.SetSize(RoundSize.Long);
-                child.Game.StartScan();
+                child.Game.ScanNow();
                 child.Scan();
                 child.Approve();
                 foreach (Vec3 stand in child.Room.Walk.Where((_, i) => i % 9 == 0))

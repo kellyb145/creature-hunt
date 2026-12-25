@@ -7,39 +7,25 @@ namespace CreatureHunt.Tests
 {
     public class AppScreensTests
     {
-        bool before;
-
-        [SetUp]
-        public void Remember() => before = AppScreens.TestScreenWasLast;
-
         [TearDown]
-        public void PutBack()
-        {
-            AppScreens.TestScreenWasLast = before;
-            AppScreens.Load = AppScreens.LoadScene;
-        }
+        public void PutBack() => AppScreens.Load = AppScreens.LoadScene;
 
         [Test]
-        public void The_app_opens_the_game_unless_the_test_screen_was_used_last()
+        public void The_test_screen_is_not_remembered()
         {
-            Assert.AreEqual("Hunt", AppScreens.Next(testScreenWasLast: false));
-            Assert.AreEqual("BareTest", AppScreens.Next(testScreenWasLast: true));
-        }
-
-        [Test]
-        public void The_test_screen_is_remembered_until_someone_goes_back_to_the_game()
-        {
+            // The app opens the first scene of the build, which is the game's, and nothing there may go on to another one.
             var loaded = new List<string>();
             AppScreens.Load = loaded.Add;
-
             AppScreens.OpenTest();
-            Assert.IsTrue(AppScreens.TestScreenWasLast);
-            AppScreens.OpenLast();
             AppScreens.OpenGame();
-            Assert.IsFalse(AppScreens.TestScreenWasLast);
-            AppScreens.OpenLast();
+            CollectionAssert.AreEqual(new[] { "BareTest", "Hunt" }, loaded);
 
-            CollectionAssert.AreEqual(new[] { "BareTest", "BareTest", "Hunt" }, loaded, "the game's scene is open already when the app starts");
+            loaded.Clear();
+            AppScreens.OpenTest();
+            loaded.Clear();
+            using (var hunt = new DirectorInARoom())
+                hunt.Frame();
+            Assert.IsEmpty(loaded);
         }
 
         [Test]

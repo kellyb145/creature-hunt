@@ -8,7 +8,7 @@ namespace CreatureHunt.Game
 {
     public enum Icon
     {
-        Play, Check, House, Gear, Paw, Walk1, Walk2, Tablet, Again, NoCamera, Easy, Medium, Hard, Short, Normal, Long,
+        Play, Check, House, Gear, Paw, Walk1, Walk2, Tablet, Again, NoCamera, Easy, Medium, Hard, Short, Normal, Long, GrownUp,
     }
 
     /// <summary>Every picture on the screens, drawn in code when the game starts: what is on the buttons, and the round plates they are.</summary>
@@ -64,6 +64,7 @@ namespace CreatureHunt.Game
                 Add(Icon.Tablet, 1.2f, Small, DrawTablet);
                 Add(Icon.Again, 1.2f, Small, DrawAgain);
                 Add(Icon.NoCamera, 1.2f, Small, DrawNoCamera);
+                Add(Icon.GrownUp, 1.2f, Large, DrawGrownUp);
                 Add(Icon.Short, 1.2f, Small, shape => AddPaws(shape, 2));
                 Add(Icon.Normal, 1.2f, Small, shape => AddPaws(shape, 3));
                 Add(Icon.Long, 1.2f, Small, shape => AddPaws(shape, 4));
@@ -255,6 +256,33 @@ namespace CreatureHunt.Game
             shape.AddBall(shoulder, Vector3.one * 0.05f, sleeve, sleeve);
             shape.AddBall(elbow, Vector3.one * 0.05f, sleeve, sleeve);
             shape.AddBall(hand, Vector3.one * 0.055f, Skin, Skin);
+        }
+
+        // Someone grown up and a child, hand in hand. Both stand still and look out of the picture.
+        static void DrawGrownUp(SoftMesh shape)
+        {
+            void Person(float x, float size, Color32 shirt, Color32 trousers, Color32 hair, float handX, float handY)
+            {
+                const float ground = -0.5f;
+                Vector2 At(float right, float up) => new Vector2(x + right * size, ground + up * size);
+                foreach (int side in new[] { -1, 1 })
+                {
+                    AddLine(shape, 0.06f * size, trousers, At(side * 0.075f, 0.42f), At(side * 0.085f, 0.07f));
+                    AddLine(shape, 0.05f * size, Black, At(side * 0.09f, 0.03f), At(side * 0.12f, 0.03f));
+                }
+                AddLine(shape, 0.12f * size, shirt, At(0, 0.46f), At(0, 0.62f));
+                AddDisc(shape, At(0, 0.9f), 0.155f * size, 0.02f, 0.14f, hair);
+                AddDisc(shape, At(0, 0.86f), 0.135f * size, 0.12f, 0.2f, Skin);
+                foreach (int side in new[] { -1, 1 })
+                    AddDisc(shape, At(side * 0.05f, 0.88f), 0.018f * size, 0.2f, 0.22f, Black);
+                int toOther = handX > x ? 1 : -1;
+                AddLine(shape, 0.042f * size, shirt, At(-toOther * 0.12f, 0.66f), At(-toOther * 0.2f, 0.42f));
+                AddLine(shape, 0.042f * size, shirt, At(toOther * 0.12f, 0.66f), new Vector2(handX, handY));
+                AddDisc(shape, new Vector2(handX, handY), 0.05f * size, 0.05f, 0.1f, Skin);
+            }
+            Person(-0.15f, 1, new Color32(70, 120, 215, 255), new Color32(60, 70, 100, 255), new Color32(95, 60, 40, 255), 0.1f, -0.09f);
+            Person(0.29f, 0.6f, Yellow, new Color32(70, 150, 90, 255), new Color32(150, 95, 50, 255), 0.1f, -0.11f);
+            shape.Gloss = 0.2f;
         }
 
         // An iPad with eyes.
