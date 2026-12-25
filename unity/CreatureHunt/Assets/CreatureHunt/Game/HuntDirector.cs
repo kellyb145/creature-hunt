@@ -61,7 +61,7 @@ namespace CreatureHunt.Game
         /// <summary>Starts from nothing, for a room that is not the one before.</summary>
         public void NewGame(int seed)
         {
-            Game = new HuntGame(Species.All, seed);
+            Game = new HuntGame(Species.InHunt, seed);
             voice?.Silence();
             caption = "";
         }

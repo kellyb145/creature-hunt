@@ -9,7 +9,8 @@ namespace CreatureHunt.Tests
 {
     public class PlaceholderCreatureTests
     {
-        static readonly IReadOnlyList<string> AllSpecies = Species.All;
+        // The nine that are hunted have real models: see CreatureLookTests.
+        static readonly IReadOnlyList<string> AllSpecies = Species.All.Except(Species.InHunt).ToArray();
 
         readonly List<GameObject> made = new List<GameObject>();
 

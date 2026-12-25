@@ -103,9 +103,9 @@ namespace CreatureHunt.Tests
         {
             // The walls stand on two edges of the floor.
             var side = new RoomSurface("side", SurfaceKind.Wall, new Vec3(1, 1.2f, 0), new Vec3(-1, 0, 0), new[]
-                { new Vec3(1, 0, -3), new Vec3(1, 2.4f, -3), new Vec3(1, 2.4f, 0.7f), new Vec3(1, 0, 0.7f) });
-            IReadOnlyList<Spot> spots = SpotsIn(WalkedAlongX(), Level("floor", SurfaceKind.Floor, 0, -3, 1, -3, 0.7f),
-                Upright("back", SurfaceKind.Wall, 0.7f, -3, 1, 2.4f), side);
+                { new Vec3(1, 0, -3), new Vec3(1, 2.4f, -3), new Vec3(1, 2.4f, 0.75f), new Vec3(1, 0, 0.75f) });
+            IReadOnlyList<Spot> spots = SpotsIn(WalkedAlongX(), Level("floor", SurfaceKind.Floor, 0, -3, 1, -3, 0.75f),
+                Upright("back", SurfaceKind.Wall, 0.75f, -3, 1, 2.4f), side);
 
             Assert.IsTrue(spots.Any(spot => Z(spot) > 0.4f && spot.Pose.Position.X > 0.7f));
         }

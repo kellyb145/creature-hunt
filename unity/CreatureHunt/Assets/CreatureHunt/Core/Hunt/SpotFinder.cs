@@ -85,8 +85,11 @@ namespace CreatureHunt.Core
             {
                 bool isEven = (Math.Round(p.X / Grid) + Math.Round(p.Z / Grid)) % 2 == 0;
                 spots.Add(new Spot(pose, Band.Open, SurfaceKind.Floor, PropKind.None, false));
-                spots.Add(new Spot(pose, Band.Tucked, SurfaceKind.Floor, isEven ? PropKind.Bush : PropKind.Log, false));
-                spots.Add(new Spot(pose, Band.Tricky, SurfaceKind.Floor, PropKind.Box, true));
+                if (room.Ground.HasRoomForProp(p))
+                {
+                    spots.Add(new Spot(pose, Band.Tucked, SurfaceKind.Floor, isEven ? PropKind.Bush : PropKind.Log, false));
+                    spots.Add(new Spot(pose, Band.Tricky, SurfaceKind.Floor, PropKind.Box, true));
+                }
             }
             if (!IsClear(room.TallUprights, p, BesideUpright + 2 * Rounding))
                 spots.Add(new Spot(pose, Band.Tucked, SurfaceKind.Floor, PropKind.None, false));

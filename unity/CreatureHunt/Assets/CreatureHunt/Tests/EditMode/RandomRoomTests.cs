@@ -19,6 +19,9 @@ namespace CreatureHunt.Tests
         const int FirstRoomWithJumps = 100000;
         const double Slack = 0.03;
 
+        // Half the widest gap between two pieces of floor that may lie under a bush, log or box.
+        const double SeamMeters = 0.05;
+
         static readonly GamePhase[] Phases = { GamePhase.Start, GamePhase.Scanning, GamePhase.Approving, GamePhase.Hunting, GamePhase.Party };
 
         // A flat rectangle seen from above, turned by any angle. Height is measured from the real floor.
@@ -67,7 +70,9 @@ namespace CreatureHunt.Tests
             // The floor's own height is only known to a few centimetres.
             static bool IsTall((double from, double to, double bottom, double top) part) => part.top >= 1.5 - Slack && part.bottom <= 0.5 + Slack;
 
-            public bool IsTooNear(double x, double z) => Parts.Any(part => DistanceTo(x, z, part.from, part.to) < (IsTall(part) ? 0.15 : 0.5) - Slack);
+            // A creature reaches 0.25 m from its middle, and children step round a bush, log or box.
+            public bool IsTooNear(double x, double z, bool hasProp) => Parts.Any(part =>
+                DistanceTo(x, z, part.from, part.to) < (IsTall(part) ? hasProp ? 0.5 : 0.25 : hasProp ? 0.75 : 0.5) - Slack);
 
             public bool IsTallBetween(double ax, double az, double bx, double bz) => Parts.Any(part => IsTall(part) && IsBetween(ax, az, bx, bz, part.from, part.to));
 
@@ -137,28 +142,35 @@ namespace CreatureHunt.Tests
                 && slab.Height < -0.15 && 4 * slab.HalfWidth * slab.HalfDepth > 0.31 && walk.Count(step => slab.DistanceTo(step.x, step.z) < 0.2) >= 4);
 
             /// <summary>What is wrong with a creature here, or null.</summary>
-            public string Problem(double x, double y, double z, List<(double x, double z)> walk = null)
+            public string Problem(double x, double y, double z, List<(double x, double z)> walk = null, bool hasProp = false)
             {
+                double away = hasProp ? 0.75 : 0.5;
                 walk ??= Walk;
                 if (IsFloorInDoubt(walk))
                     return "the real floor may be lower";
                 if (!Floor.Any(slab => slab.DistanceTo(x, z) <= 0 && Math.Abs(FloorY + slab.Height - y) < 0.001))
                     return "not on the floor";
                 foreach (Slab thing in SeenThings)
-                    if (thing.DistanceTo(x, z) < 0.5 - Slack)
+                    if (thing.DistanceTo(x, z) < away - Slack)
                         return thing.Height < 0 ? "near a seen drop" : "near something raised";
                 foreach (Panel panel in SeenPanels)
-                    if (panel.IsTooNear(x, z))
+                    if (panel.IsTooNear(x, z, hasProp))
                         return "near something upright";
-                for (double r = 0.05; r <= 0.5 - Slack; r += 0.05)
+                for (double r = 0.05; r <= away - Slack; r += 0.05)
                     for (int i = 0; i < 24; i++)
                     {
                         double qx = x + r * Math.Cos(i * Math.PI / 12), qz = z + r * Math.Sin(i * Math.PI / 12);
+                        // What is drawn stands on floor all over, not above a hole in it.
+                        if (r <= (hasProp ? 0.36 : 0.21) && !IsFloor(qx, qz) && !IsFloorSeam(qx, qz))
+                            return "part of it is off the floor";
                         if (!IsFloor(qx, qz) && !SeenPanels.Any(panel => panel.IsTallBetween(x, z, qx, qz)) && !IsSmallHole(qx, qz))
                             return "near an edge without a wall";
                     }
                 return walk.Any(step => IsWay(step.x, step.z, x, z)) ? null : "no safe way there";
             }
+
+            // Two pieces of floor that almost touch, by less than the game looks for.
+            bool IsFloorSeam(double x, double z) => Floor.Any(slab => slab.DistanceTo(x, z) <= SeamMeters);
 
             // Some straight line through the place meets floor or a wall on both sides within 0.2 m in all.
             bool IsSmallHole(double x, double z)
@@ -332,7 +344,7 @@ namespace CreatureHunt.Tests
             foreach (HiddenCreature creature in creatures)
             {
                 Vec3 p = creature.Pose.Position;
-                string problem = world.Problem(p.X - shiftX, p.Y, p.Z - shiftZ, walk);
+                string problem = world.Problem(p.X - shiftX, p.Y, p.Z - shiftZ, walk, creature.Prop != PropKind.None);
                 if (problem != null)
                     return $"{problem} at ({p.X - shiftX:0.00}, {p.Z - shiftZ:0.00})";
             }
@@ -360,11 +372,11 @@ namespace CreatureHunt.Tests
                     safe.AddStep(new Vec3((float)x, 0, (float)z));
                 }
                 var room = new RoomModel(world.Surfaces(), safe);
-                foreach (Spot spot in SpotFinder.Find(room, new Vec3(0, 0, 0)).Where(spot => spot.Band == Band.Tucked))
+                foreach (Spot spot in SpotFinder.Find(room, new Vec3(0, 0, 0)))
                 {
                     checkedCount++;
                     Vec3 p = spot.Pose.Position;
-                    Assert.IsNull(world.Problem(p.X, p.Y, p.Z), $"room {seed} at ({p.X}, {p.Z})");
+                    Assert.IsNull(world.Problem(p.X, p.Y, p.Z, hasProp: spot.Prop != PropKind.None), $"room {seed} at ({p.X}, {p.Z})");
                 }
                 HuntPlan plan = HuntMaker.Make(room, (Level)(seed % 3), 8, new Vec3(0, 0, 0), Species.All, seed, new List<Vec3>());
                 Assert.IsNull(Placed(world, plan.Creatures), $"room {seed}");

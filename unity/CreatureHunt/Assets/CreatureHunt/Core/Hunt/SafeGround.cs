@@ -14,8 +14,16 @@ namespace CreatureHunt.Core
         public const float Grid = 0.25f;
         internal const float Rounding = 0.0005f;
 
-        // Room for the creature's own body.
-        internal const float BodyRadius = 0.15f;
+        /// <summary>Room for the creature's own body, with its wings and tail, also while it spins and dances.</summary>
+        public const float BodyRadius = 0.25f;
+
+        /// <summary>A bush, log or box and its creature stay within this distance of the creature's place.</summary>
+        public const float PropReach = 0.4f;
+
+        // A bush or log stands 0.2 m in front of its creature, and children step round it to look. So a place with a prop is
+        // this much further from everything that a place must be away from.
+        const float ExtraWithProp = 0.25f;
+        const int PointsRoundProp = 16;
 
         const float FromDrops = 0.5f;
         const float FromThings = 0.5f;
@@ -39,6 +47,7 @@ namespace CreatureHunt.Core
         readonly List<Vec3> edges = new List<Vec3>();
 
         readonly List<Vec3> places = new List<Vec3>();
+        readonly HashSet<(float x, float z)> placesForProps = new HashSet<(float, float)>();
         readonly IEnumerator<bool> work;
         bool isDone;
 
@@ -87,9 +96,42 @@ namespace CreatureHunt.Core
             foreach (Vec3 p in GridNearWalk())
             {
                 if (FloorAt(p) is RoomSurface floor && IsClear(room.Raised, p, BodyRadius) && IsSafe(p) && MetersIn(p) != null)
+                {
                     places.Add(new Vec3(p.X, floor.Center.Y, p.Z));
+                    if (FitsProp(p))
+                        placesForProps.Add((p.X, p.Z));
+                }
                 yield return true;
             }
+        }
+
+        /// <summary>True for one of the Places where a bush, log or box may stand as well, whichever way it faces.</summary>
+        public bool HasRoomForProp(Vec3 place)
+        {
+            Continue(int.MaxValue);
+            return placesForProps.Contains((place.X, place.Z));
+        }
+
+        bool FitsProp(Vec3 p)
+        {
+            if (!IsClear(room.Raised, p, FromThings + ExtraWithProp)
+                || !IsClear(room.LowUprights, p, FromThings + ExtraWithProp)
+                || !IsClear(room.TallUprights, p, FromThings)
+                || !IsAwayFromDrops(p, FromDrops + ExtraWithProp))
+                return false;
+            // Small holes in the floor are forgiven on the way to a place, but nothing is drawn over one.
+            for (int i = 0; i < PointsRoundProp; i++)
+            {
+                double angle = i * 2 * Math.PI / PointsRoundProp;
+                for (int part = 1; part <= 3; part++)
+                {
+                    double away = PropReach * part / 3;
+                    var point = new Vec3((float)(p.X + away * Math.Cos(angle)), 0, (float)(p.Z + away * Math.Sin(angle)));
+                    if (!room.Floors.Any(floor => floor.Covers(point)))
+                        return false;
+                }
+            }
+            return true;
         }
 
         /// <summary>True for open floor near the walk and away from every drop, where a child may be led along.</summary>
@@ -123,9 +165,9 @@ namespace CreatureHunt.Core
             && IsClear(room.TallUprights, p, BodyRadius)
             && IsAwayFromDrops(p);
 
-        internal bool IsAwayFromDrops(Vec3 p) =>
-            IsClear(room.Lower, p, FromDrops)
-            && !edges.Any(edge => Flat.Distance(edge, p) < FromDrops - Rounding && !IsWalledOff(p, edge));
+        internal bool IsAwayFromDrops(Vec3 p, float distance = FromDrops) =>
+            IsClear(room.Lower, p, distance)
+            && !edges.Any(edge => Flat.Distance(edge, p) < distance - Rounding && !IsWalledOff(p, edge, distance));
 
         /// <summary>
         /// How far in over or under furniture a place is, from the side where someone walked: 0 on open floor. Nothing when
@@ -225,7 +267,7 @@ namespace CreatureHunt.Core
                 }
         }
 
-        bool IsNearWalk(Vec3 p) => steps.Any(step => Flat.Distance(step, p) <= SafeArea.Reach + FromDrops);
+        bool IsNearWalk(Vec3 p) => steps.Any(step => Flat.Distance(step, p) <= SafeArea.Reach + FromDrops + ExtraWithProp);
 
         // Points along the outline, and the direction of the outline there. Each side starts just past its corner and
         // ends just before the next, where it is clear which way is out.
@@ -269,9 +311,9 @@ namespace CreatureHunt.Core
         }
 
         // A wall between a place and an edge counts only when the way round its nearer end is long enough too.
-        bool IsWalledOff(Vec3 p, Vec3 edge) => room.TallUprights.Any(wall => !wall.IsFar(p, FromDrops) && Flat.Crosses(p, edge, wall)
-            && Flat.Distance(p, wall.End1) + Flat.Distance(wall.End1, edge) >= FromDrops
-            && Flat.Distance(p, wall.End2) + Flat.Distance(wall.End2, edge) >= FromDrops);
+        bool IsWalledOff(Vec3 p, Vec3 edge, float distance) => room.TallUprights.Any(wall => !wall.IsFar(p, distance) && Flat.Crosses(p, edge, wall)
+            && Flat.Distance(p, wall.End1) + Flat.Distance(wall.End1, edge) >= distance
+            && Flat.Distance(p, wall.End2) + Flat.Distance(wall.End2, edge) >= distance);
 
         // Goes from p toward the step in centimeters and gives the last place still over or under one of the surfaces.
         static float LastInside(List<RoomSurface> around, Vec3 p, Vec3 step)
