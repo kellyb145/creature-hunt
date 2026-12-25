@@ -177,7 +177,9 @@ namespace CreatureHunt.Tests
 
             Assert.AreEqual(phase, walker.Game.Phase);
             Assert.AreSame(round, walker.Game.Round);
-            Assert.IsEmpty(walker.Cues());
+            // From one second on the child is told to look around, but not where nobody needs the iPad's place.
+            bool isTold = seconds >= 1 && phase != GamePhase.Start && phase != GamePhase.Party;
+            CollectionAssert.AreEqual(isTold ? new[] { CueKind.Lost } : new CueKind[0], walker.Cues());
             Assert.AreEqual(phase == GamePhase.Start || phase == GamePhase.Party, walker.Game.CanPlayAgain);
             if (phase == GamePhase.Scanning)
                 Assert.IsTrue(walker.Game.CanFinishScan);
@@ -312,7 +314,7 @@ namespace CreatureHunt.Tests
             if (!seesWhileLost)
                 walker.Seen = new RoomSurface[0];
             walker.Stand(20, tracking: false);
-            CollectionAssert.AreEqual(new[] { CueKind.ScanRestarted }, walker.Cues());
+            CollectionAssert.AreEqual(new[] { CueKind.ScanRestarted }, walker.Cues().Where(cue => cue != CueKind.Lost));
 
             walker.Jump(4);
             walker.Stand(Frame);

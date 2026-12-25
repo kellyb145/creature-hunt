@@ -35,7 +35,9 @@ namespace CreatureHunt.Pretend
         public Transform Space => transform;
         public IReadOnlyList<RoomSurface> Surfaces => scan.Seen;
         public int RoomNumber { get; private set; }
-        public bool IsCameraBlocked => false;
+
+        /// <summary>Set to act as an iPad on which the camera was turned off.</summary>
+        public bool IsCameraBlocked { get; set; }
 
         public void StartFreshScan()
         {

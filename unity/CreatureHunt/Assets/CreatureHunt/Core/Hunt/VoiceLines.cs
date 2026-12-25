@@ -6,7 +6,7 @@ namespace CreatureHunt.Core
     public enum VoiceLine
     {
         Welcome, ScanFloor, ScanSafe, ScanMore, ScanDone, CheckArea, HuntStart, Found, FollowArrow, ComeCloser,
-        LookUp, LostLook, Rescan, Easy, Medium, Hard, Short, Normal, Long, Party, CameraOff,
+        LookUp, LostLook, Rescan, Easy, Medium, Hard, Short, Normal, Long, Party, CameraOff, FloorInDoubt,
     }
 
     public static class VoiceLines
@@ -35,10 +35,11 @@ namespace CreatureHunt.Core
             VoiceLine.Long => "A big hunt.",
             VoiceLine.Party => "You found them all! Hooray!",
             VoiceLine.CameraOff => "I can't see. Please get a grown-up.",
+            VoiceLine.FloorInDoubt => "I can't tell which is the floor. Please scan again, away from stairs, beds and tables.",
             _ => throw new ArgumentOutOfRangeException(nameof(line), line, null),
         };
 
         /// <summary>Lines about safety are always said to the end.</summary>
-        public static bool IsSafety(VoiceLine line) => line == VoiceLine.LookUp || line == VoiceLine.LostLook || line == VoiceLine.Rescan;
+        public static bool IsSafety(VoiceLine line) => line == VoiceLine.CameraOff || line == VoiceLine.LookUp || line == VoiceLine.LostLook || line == VoiceLine.Rescan;
     }
 }

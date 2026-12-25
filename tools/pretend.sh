@@ -3,7 +3,7 @@
 #   tools/pretend.sh         make the program if any code is newer, and start it
 #   tools/pretend.sh shots   a robot plays a round in each room and saves pictures to build/pretend/shots
 #   tools/pretend.sh shots hints   only one part of that: rooms, hints, mouse, controls, screens or gallery
-# Keys: right mouse button looks about, W A S D walk, left click is a finger, 1 to 6 change the room, T loses tracking.
+# Keys: right mouse button looks about, W A S D walk, left click is a finger, 1 to 6 change the room, T loses tracking, C turns the camera off.
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd -W 2>/dev/null || pwd)"
 unity="${UNITY:-/c/Program Files/Unity/Hub/Editor/6000.3.30f1/Editor/Unity.exe}"

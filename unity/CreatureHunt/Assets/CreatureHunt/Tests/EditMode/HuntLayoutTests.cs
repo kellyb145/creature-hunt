@@ -31,8 +31,9 @@ namespace CreatureHunt.Tests
             {
                 foreach (KeyValuePair<Piece, PixelRect> place in places)
                     Assert.IsTrue(place.Value.IsInside(safe), $"{screen} {place.Key} {place.Value}");
-                // The panel lies under what is on it, and the button to hold comes in place of the answers.
-                Piece[] apart = places.Keys.Where(piece => piece != Piece.Panel && piece != Piece.Approve).ToArray();
+                // The panel lies under what is on it, and the button to hold comes in place of the answers. The
+                // one to scan again comes only in place of the check, and a notice lies over everything on purpose.
+                Piece[] apart = places.Keys.Where(piece => piece != Piece.Panel && piece != Piece.Approve && piece != Piece.Restart && !HuntLayout.IsNotice(piece)).ToArray();
                 foreach (Piece a in apart)
                     foreach (Piece b in apart.Where(b => b > a))
                         Assert.IsFalse(places[a].Overlaps(places[b]), $"{screen}: {a} {places[a]} and {b} {places[b]}");
@@ -69,7 +70,7 @@ namespace CreatureHunt.Tests
             foreach ((HuntScreen screen, Piece next) in new[] { (HuntScreen.Start, Piece.Play), (HuntScreen.Scan, Piece.Check), (HuntScreen.Party, Piece.Play) })
             {
                 IReadOnlyDictionary<Piece, PixelRect> places = HuntLayout.Compute(Safe(IPads[0]), screen);
-                foreach (Piece other in places.Keys.Where(piece => piece != next))
+                foreach (Piece other in places.Keys.Where(piece => piece != next && piece != Piece.Restart && !HuntLayout.IsNotice(piece)))
                     Assert.Greater(places[next].Width, places[other].Width * 1.3f, $"{screen} {other}");
             }
         }

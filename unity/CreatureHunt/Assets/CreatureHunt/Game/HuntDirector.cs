@@ -118,6 +118,7 @@ namespace CreatureHunt.Game
                     Game.GoToStart();
                     break;
                 case Piece.ScanAgain:
+                case Piece.Restart:
                 case Piece.NewRoom:
                     Game.StartScan();
                     break;
@@ -189,6 +190,7 @@ namespace CreatureHunt.Game
         {
             // Before the tick too, so that a new scan never starts with the old room's surfaces.
             PlayCues();
+            Game.IsCameraBlocked = source.IsCameraBlocked;
             Game.Tick(Time.timeAsDouble, RoomSpace.LookFrom(source.Camera.transform, source.Space, source.IsTracking), source.Surfaces,
                 source.RoomNumber);
             ShowRound();
@@ -296,6 +298,18 @@ namespace CreatureHunt.Game
                         break;
                     case CueKind.ScanGood:
                         Tell(VoiceLine.ScanDone, Sound.Found);
+                        break;
+                    case CueKind.Lost:
+                        voice.Add(VoiceLine.LostLook, "", Time.timeAsDouble);
+                        break;
+                    case CueKind.ScanMore:
+                        voice.Add(VoiceLine.ScanMore, "", Time.timeAsDouble);
+                        break;
+                    case CueKind.FloorInDoubt:
+                        voice.Add(VoiceLine.FloorInDoubt, "", Time.timeAsDouble);
+                        break;
+                    case CueKind.CameraOff:
+                        voice.Add(VoiceLine.CameraOff, "", Time.timeAsDouble);
                         break;
                     case CueKind.PartyDance:
                         Tell(VoiceLine.Party, Sound.Party);

@@ -316,6 +316,21 @@ namespace CreatureHunt.Tests
         }
 
         [Test]
+        public void With_the_camera_off_only_the_picture_the_words_and_the_way_out_are_left([Values(HuntScreen.Start, HuntScreen.Scan, HuntScreen.Hunt)] HuntScreen screen)
+        {
+            using var player = new Player(icons);
+            player.To(screen);
+            Piece[] before = player.Shown();
+            player.Game.IsCameraBlocked = true;
+            player.Wait(0.5);
+            CollectionAssert.AreEquivalent(new[] { screen == HuntScreen.Start ? Piece.Gear : Piece.House, Piece.Notice, Piece.NoticeWords }, player.Shown());
+            StringAssert.Contains("Settings", player.Words());
+            player.Game.IsCameraBlocked = false;
+            player.Wait(0.5);
+            CollectionAssert.AreEquivalent(before, player.Shown());
+        }
+
+        [Test]
         public void The_gear_needs_three_seconds()
         {
             using var player = new Player(icons);

@@ -1,4 +1,4 @@
-namespace CreatureHunt.UI
+namespace CreatureHunt.Core
 {
     public enum Problem
     {

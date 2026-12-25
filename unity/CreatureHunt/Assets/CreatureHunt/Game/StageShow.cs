@@ -14,7 +14,7 @@ namespace CreatureHunt.Game
         const float Near = 3, Far = 3.7f, Behind = 14;
 
         // How tall a creature is on the screen, as a part of its height, and where its feet are.
-        const float GreeterHeight = 0.36f, GreeterFeet = 0.62f;
+        const float GreeterHeight = 0.32f, GreeterFeet = 0.62f;
         const float DancerHeight = 0.24f, FrontFeet = 0.36f, BackFeet = 0.6f, OnlyFeet = 0.45f;
         const float SecondsBetweenTricks = 5;
         static readonly Color Sky = new Color32(140, 208, 245, 255);
@@ -27,6 +27,7 @@ namespace CreatureHunt.Game
         readonly List<CreatureView> dancers = new List<CreatureView>();
         CreatureView greeter;
         int greeted;
+        float greeterMeters;
         float time;
         bool isParty;
 
@@ -68,7 +69,10 @@ namespace CreatureHunt.Game
             IsShown = isStart || isDance;
             hills.SetActive(IsShown);
             if (isStart && greeter == null)
+            {
                 greeter = Make(Species.InHunt[greeted++ % Species.InHunt.Count], 1);
+                greeterMeters = greeter.Bounds.size.y;
+            }
             if (!isStart && greeter != null)
             {
                 Clear.Away(greeter.gameObject);
@@ -122,7 +126,7 @@ namespace CreatureHunt.Game
         void PlaceGreeter()
         {
             float up = Mathf.SmoothStep(0, 1, 0.75f + 0.7f * Mathf.Sin(time * 1.1f));
-            Place(greeter, 0, GreeterFeet - 0.07f * (1 - up), GreeterHeight, Near);
+            Place(greeter, 0, GreeterFeet - 0.07f * (1 - up), GreeterHeight, Near, greeterMeters);
             greeter.gameObject.SetActive(true);
             if (time % SecondsBetweenTricks < 0.05f && greeter.Move == Move.Idle)
                 greeter.PlayTooFar();
@@ -143,13 +147,13 @@ namespace CreatureHunt.Game
         }
 
         /// <param name="x">From the middle, in parts of the screen's height.</param>
-        void Place(CreatureView view, float x, float feet, float height, float distance)
+        void Place(CreatureView view, float x, float feet, float height, float distance, float meters = SpotFinder.CreatureHeight)
         {
             float screen = 2 * stage.HalfView(distance).y;
             view.transform.localPosition = new Vector3(x * screen, (feet - 0.5f) * screen, distance);
             // Turned to the camera and seen a little from above, so that its shadow shows.
             view.transform.localRotation = Quaternion.Euler(-12, 0, 0) * Quaternion.Euler(0, 180, 0);
-            view.transform.localScale = Vector3.one * (height * screen / SpotFinder.CreatureHeight);
+            view.transform.localScale = Vector3.one * (height * screen / meters);
         }
 
         static Mesh MakeHills()

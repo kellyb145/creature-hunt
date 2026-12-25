@@ -11,10 +11,11 @@ namespace CreatureHunt.Game
     public enum Piece
     {
         Play, Easy, Medium, Hard, Short, Normal, Long, Gear,
-        ScanPaw, Walker, Check, House, Level,
+        ScanPaw, Walker, Check, Restart, House, Level,
         Slot1, Slot2, Slot3, Slot4, Slot5, Slot6, Slot7, Slot8,
         Panel, Words, Question, Answer1, Answer2, Answer3, Answer4, Answer5, Answer6, Approve, ScanAgain,
         Build, TestScreen, NewRoom, Back,
+        Notice, NoticeWords,
     }
 
     /// <summary>
@@ -29,11 +30,12 @@ namespace CreatureHunt.Game
         // House and level button stay this part of the width away from the sides.
         const float FromSide = 0.1f;
         const float TopButton = 0.125f;
+        const float ApprovalWidth = 0.6f;
 
-        public static bool IsForChildren(Piece piece) => piece <= Piece.Long || piece == Piece.Check || piece == Piece.House || piece == Piece.Level;
+        public static bool IsForChildren(Piece piece) => piece <= Piece.Long || piece == Piece.Check || piece == Piece.Restart || piece == Piece.House || piece == Piece.Level;
 
-        /// <summary>True for what can be pressed or held.</summary>
-        public static bool IsButton(Piece piece) => IsForChildren(piece) || piece == Piece.Gear || piece >= Piece.Answer1 && piece != Piece.Build;
+        /// <summary>True for a picture that comes over everything else for a while.</summary>
+        public static bool IsNotice(Piece piece) => piece == Piece.Notice || piece == Piece.NoticeWords;
 
         /// <param name="slots">How many paws there are to fill, for the hunt.</param>
         public static IReadOnlyDictionary<Piece, PixelRect> Compute(PixelRect area, HuntScreen screen, int slots = MostSlots)
@@ -65,6 +67,7 @@ namespace CreatureHunt.Game
                     Add(Piece.ScanPaw, width / 2 + 0.12f, 0.865f, 0.22f, 0.22f);
                     Add(Piece.Walker, width / 2 - 0.12f, 0.865f, 0.22f, 0.22f);
                     Add(Piece.Check, width / 2, 0.21f, 0.3f, 0.3f);
+                    Add(Piece.Restart, width / 2, 0.21f, 0.3f, 0.3f);
                     break;
                 case HuntScreen.Approve:
                     AddApproval(Add, width);
@@ -93,13 +96,16 @@ namespace CreatureHunt.Game
                 default:
                     throw new ArgumentOutOfRangeException(nameof(screen), screen, null);
             }
+            // Beside the panel, if there is one.
+            Add(Piece.Notice, screen == HuntScreen.Approve ? (width - Margin - ApprovalWidth) / 2 : width / 2, 0.53f, 0.44f, 0.44f);
+            Add(Piece.NoticeWords, width / 2, 0.22f, 0.9f, 0.13f);
             return places;
         }
 
         // On the right, so that most of the area to judge stays in sight. The button to hold comes where the answers were.
         static void AddApproval(Action<Piece, float, float, float, float> add, float width)
         {
-            const float panel = 0.6f, inside = 0.55f, gap = 0.015f, high = 0.1f;
+            const float panel = ApprovalWidth, inside = 0.55f, gap = 0.015f, high = 0.1f;
             float x = width - Margin - panel / 2;
             add(Piece.Panel, x, 0.5f, panel, 1 - 2 * Margin);
             add(Piece.Words, x, 0.725f, inside, 0.46f);

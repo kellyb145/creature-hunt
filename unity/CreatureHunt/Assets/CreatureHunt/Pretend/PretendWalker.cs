@@ -7,7 +7,8 @@ namespace CreatureHunt.Pretend
 {
     /// <summary>
     /// Moves the pretend iPad. Hold the right mouse button to look about, W A S D to walk, the left button is a finger,
-    /// 1 to 6 change the room, and the iPad does not know where it is while T is held.
+    /// 1 to 6 change the room, and the iPad does not know where it is while T is held, and its
+    /// camera is off while C is held.
     /// </summary>
     [DefaultExecutionOrder(-100)]
     public sealed class PretendWalker : MonoBehaviour
@@ -37,7 +38,8 @@ namespace CreatureHunt.Pretend
                 (keys.wKey.isPressed ? 1 : 0) - (keys.sKey.isPressed ? 1 : 0));
             eye.position += Quaternion.Euler(0, eye.eulerAngles.y, 0) * walk.normalized * (MetersPerSecond * Time.deltaTime);
 
-            room.TrackingLost = keys.tKey.isPressed;
+            room.TrackingLost = keys.tKey.isPressed || keys.cKey.isPressed;
+            room.IsCameraBlocked = keys.cKey.isPressed;
             for (int i = 0; i < PracticeRooms.All().Count; i++)
                 if (keys[Key.Digit1 + i].wasPressedThisFrame)
                 {

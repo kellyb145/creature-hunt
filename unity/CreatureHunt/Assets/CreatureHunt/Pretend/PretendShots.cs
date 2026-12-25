@@ -185,12 +185,76 @@ namespace CreatureHunt.Pretend
             yield return Save(name + "9-levels");
             yield return OnPlain(Color.white, name + "9b-levels-on-white");
             yield return OnPlain(Color.black, name + "9c-levels-on-black");
+            yield return LoseTrackingForLong(name + "8b-", practice);
             yield return Until(() => Game.Phase == GamePhase.Party, name + ": the round did not end", 600);
             yield return WaitForScreen(HuntScreen.Party);
             yield return new WaitForSeconds(2.5f);
             yield return Save(name + "a-party");
             Check(director.Views.All(view => !view.gameObject.activeSelf), name + ": a creature is left in the room at the party");
             robot = null;
+            yield return ShowPoorRooms(name + "b-");
+        }
+
+        // First 3 seconds, which end the hunt, and then 25 more: a new scan is asked for, and then to look around.
+        IEnumerator LoseTrackingForLong(string name, PracticeRoom practice)
+        {
+            int found = Game.Found;
+            room.TrackingLost = true;
+            yield return new WaitForSeconds(1.5f);
+            Check(Game.Phase == GamePhase.Paused, name + ": no pause");
+            yield return Save(name + "1-paused");
+            yield return OnPlain(Color.white, name + "1b-paused-on-white");
+            yield return OnPlain(Color.black, name + "1c-paused-on-black");
+            yield return new WaitForSeconds(1.5f);
+            Check(Game.Phase == GamePhase.Scanning, name + ": no new scan after 3 seconds");
+            yield return Save(name + "2-scan-again");
+            yield return new WaitForSeconds(22);
+            Check(Game.Notice == Notice.LookAround, name + ": nobody is told to look around");
+            yield return Save(name + "3-still-lost");
+            room.TrackingLost = false;
+            yield return new WaitForSeconds(1);
+            Check(Game.Notice == Notice.None && Game.Found == found, name + ": it does not go on");
+            // It has to walk through the room again.
+            robot = new RobotPlayer(Game, practice, taps: true);
+            yield return Until(() => Game.Phase == GamePhase.Approving, name + ": nobody was asked to approve again");
+            yield return new WaitForSeconds(0.2f);
+            room.TrackingLost = true;
+            yield return new WaitForSeconds(1.5f);
+            yield return Save(name + "4-lost-while-approving");
+            room.TrackingLost = false;
+        }
+
+        IEnumerator ShowPoorRooms(string name)
+        {
+            PracticeRoom poor = PracticeRooms.AlmostNothing();
+            room.Open(poor);
+            director.NewGame(32);
+            yield return WaitForScreen(HuntScreen.Start);
+            room.TrackingLost = room.IsCameraBlocked = true;
+            yield return new WaitForSeconds(1.5f);
+            yield return Save(name + "1-camera-off");
+            room.TrackingLost = room.IsCameraBlocked = false;
+            robot = new RobotPlayer(Game, poor);
+            yield return Until(() => Game.Notice == Notice.MoreRoom, name + ": nobody is asked to show more of the room");
+            yield return new WaitForSeconds(0.3f);
+            yield return Save(name + "2-more-room");
+            robot = null;
+
+            // A bed in the middle of the room, and only a little of the real floor beside it.
+            RoomSurface Level(string id, float y, float z, float depth) => new RoomSurface(id, SurfaceKind.Floor, new Vec3(0, y, z), new Vec3(0, 1, 0), new[]
+                { new Vec3(-1.5f, y, z - depth / 2), new Vec3(-1.5f, y, z + depth / 2), new Vec3(1.5f, y, z + depth / 2), new Vec3(1.5f, y, z - depth / 2) });
+            var doubt = new PracticeRoom("doubt", new[] { Level("seat", 0.45f, 0, 3), Level("floor", 0, 2, 1) },
+                new[] { new Vec3(0, 1.85f, 0), new Vec3(0, 1.85f, 1.3f) });
+            room.Open(doubt);
+            director.NewGame(33);
+            Game.StartScan();
+            robot = new RobotPlayer(Game, doubt, pressesButtons: false);
+            yield return Until(() => Game.Notice == Notice.FloorInDoubt, name + ": the game is sure of the floor");
+            yield return new WaitForSeconds(0.3f);
+            yield return Save(name + "3-floor-in-doubt");
+            robot = null;
+            yield return Press(Piece.Restart);
+            Check(Game.Phase == GamePhase.Scanning && Game.Notice != Notice.FloorInDoubt, name + ": scan again did nothing");
         }
 
         // As if the camera saw nothing but bright light, or the dark.

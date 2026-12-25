@@ -24,7 +24,11 @@ namespace CreatureHunt.Core
 
     /// <summary>Something the child should see or hear. New kinds go at the end.</summary>
     public enum CueKind { ScanStarted, HuntStarted, Found, TrickAgain, TooFar, Party, ApprovalAsked, ScanRestarted, WentToStart,
-        ArrowShown, Beat, LookUp, ScanGood, PartyDance }
+        ArrowShown, Beat, LookUp, ScanGood, PartyDance,
+        Lost, ScanMore, FloorInDoubt, CameraOff }
+
+    /// <summary>A big picture in the middle of the screen about something that has to be done first.</summary>
+    public enum Notice { None, LookAround, ScanAgain, MoreRoom, FloorInDoubt, CameraOff }
 
     public readonly struct Cue
     {
@@ -69,6 +73,17 @@ namespace CreatureHunt.Core
         // If the game stands still for a moment, that moment does not count as holding the button.
         const double LongestFrame = 0.25;
         const double TrickSeconds = 1.5;
+
+        // At the start of a scan the iPad always needs a moment to find its place.
+        const double SecondsUntilLostInNewScan = 4;
+        const double SecondsBetweenReminders = 10;
+        const double SecondsUntilScanMore = 60, SecondsBetweenScanMore = 30;
+        const double SecondsOfNotice = 4;
+
+        // While a floor is only just coming into sight the game may doubt for a moment.
+        const double SecondsUntilDoubtIsTold = 3;
+        const double SecondsBetweenDoubts = 30;
+        const double SecondsBetweenCameraOff = 30;
 
         /// <summary>How long the last find is seen in the room before the party begins on the screen.</summary>
         public const double SecondsUntilDance = 1.6;
@@ -119,6 +134,16 @@ namespace CreatureHunt.Core
         double readySince = double.NaN;
         bool isScanGood;
         bool waitsToPlay;
+        TrackingGuard tracking = new TrackingGuard();
+        double lostToldAt = double.NegativeInfinity;
+        double scanBegan = double.NegativeInfinity;
+        bool isScanRestarted;
+
+        // Seconds of scanning without enough places, and in doubt about the floor. Neither goes on while the iPad is lost.
+        double poorSeconds, doubtSeconds;
+        double nextScanMoreAt, nextDoubtAt;
+        double moreRoomUntil = double.NegativeInfinity;
+        double cameraToldAt = double.NegativeInfinity;
         int rounds;
         int roomNumber;
 
@@ -184,6 +209,12 @@ namespace CreatureHunt.Core
         /// <summary>The species found in this hunt, in that order, also from before the room had to be scanned again.</summary>
         public IReadOnlyList<string> FoundSpecies => foundSpecies;
 
+        /// <summary>What to show big in the middle of the screen now.</summary>
+        public Notice Notice { get; private set; }
+
+        /// <summary>Set to true while the camera may not be used, for example because it was turned off in Settings.</summary>
+        public bool IsCameraBlocked { get; set; }
+
         /// <summary>How full the picture of the scan is, from 0 to 1.</summary>
         public float ScanFill { get; private set; }
 
@@ -243,7 +274,13 @@ namespace CreatureHunt.Core
 
         void StartScan(CueKind why)
         {
-            if (Phase == GamePhase.Hunting)
+            // The iPad often makes the room new once more before anyone took a step. That is still the same new scan.
+            if (Phase != GamePhase.Scanning || walked.Steps.Count > 0 || why == CueKind.ScanRestarted || !isScanRestarted)
+            {
+                scanBegan = now;
+                isScanRestarted = why == CueKind.ScanRestarted;
+            }
+            if (Phase == GamePhase.Hunting || Phase == GamePhase.Paused)
             {
                 foundBefore = Found;
                 stillToFind = Round.Creatures.Where(creature => !creature.IsFound).Select(creature => creature.Species).ToList();
@@ -269,6 +306,11 @@ namespace CreatureHunt.Core
             Checked = null;
             readySince = double.NaN;
             isScanGood = false;
+            poorSeconds = doubtSeconds = 0;
+            nextScanMoreAt = SecondsUntilScanMore;
+            nextDoubtAt = SecondsUntilDoubtIsTold;
+            moreRoomUntil = double.NegativeInfinity;
+            lostToldAt = double.NegativeInfinity;
             nextStepAt = now + SecondsBetweenSteps;
             if (Look.Tracking)
                 walked.AddStep(Look.Position, isWatched: true);
@@ -422,9 +464,15 @@ namespace CreatureHunt.Core
                 // Before anyone stood still for a moment there was no scan to speak of, so nobody needs to hear about it.
                 bool isJustStarting = Phase == GamePhase.Scanning && walked.Steps.Count == 0;
                 LosePlaces(isJustStarting ? CueKind.ScanStarted : CueKind.ScanRestarted);
+                Notice = ChooseNotice(false);
                 return;
             }
 
+            bool isLost = IsLostNow();
+            if (Phase == GamePhase.Hunting && isLost)
+                Phase = GamePhase.Paused;
+            else if (Phase == GamePhase.Paused && Look.Tracking)
+                Phase = GamePhase.Hunting;
             if (waitsToPlay && !CanPlayAgain)
                 StartScan();
             else if (waitsToPlay && Look.Tracking)
@@ -443,6 +491,79 @@ namespace CreatureHunt.Core
                 FindByLooking();
                 Help(passed);
             }
+            if (Phase == GamePhase.Scanning && Look.Tracking)
+                TellAboutPoorRoom(passed);
+            Notice = ChooseNotice(isLost);
+            TellNotice();
+        }
+
+        // A loss of less than a second heals so often by itself that nobody needs to hear about it.
+        bool IsLostNow()
+        {
+            bool isLost = tracking.Tick(now, Look.Tracking) != GuardState.Fine;
+            return isLost && (Phase != GamePhase.Scanning || !isBlind || now - scanBegan >= SecondsUntilLostInNewScan);
+        }
+
+        Notice ChooseNotice(bool isLost)
+        {
+            if (IsCameraBlocked)
+                return Notice.CameraOff;
+            if (Phase == GamePhase.Scanning && isScanRestarted && now - scanBegan < SecondsOfNotice)
+                return Notice.ScanAgain;
+            bool needsPlace = Phase != GamePhase.Start && Phase != GamePhase.Party || waitsToPlay;
+            if (isLost && needsPlace)
+                return Notice.LookAround;
+            if (Phase != GamePhase.Scanning)
+                return Notice.None;
+            if (doubtSeconds >= SecondsUntilDoubtIsTold)
+                return Notice.FloorInDoubt;
+            return now < moreRoomUntil ? Notice.MoreRoom : Notice.None;
+        }
+
+        void TellNotice()
+        {
+            if (Notice != Notice.LookAround)
+                lostToldAt = double.NegativeInfinity;
+            else if (now - lostToldAt >= SecondsBetweenReminders)
+            {
+                lostToldAt = now;
+                cues.Enqueue(new Cue(CueKind.Lost));
+            }
+            if (Notice != Notice.CameraOff)
+                cameraToldAt = double.NegativeInfinity;
+            else if (now - cameraToldAt >= SecondsBetweenCameraOff)
+            {
+                cameraToldAt = now;
+                cues.Enqueue(new Cue(CueKind.CameraOff));
+            }
+        }
+
+        void TellAboutPoorRoom(double passed)
+        {
+            doubtSeconds = IsFloorInDoubt && !foundPlaces ? doubtSeconds + passed : 0;
+            if (doubtSeconds == 0)
+                nextDoubtAt = SecondsUntilDoubtIsTold;
+            else if (doubtSeconds >= nextDoubtAt - Rounding)
+            {
+                nextDoubtAt += SecondsBetweenDoubts;
+                cues.Enqueue(new Cue(CueKind.FloorInDoubt));
+            }
+            if (foundPlaces)
+            {
+                poorSeconds = 0;
+                nextScanMoreAt = SecondsUntilScanMore;
+                moreRoomUntil = double.NegativeInfinity;
+                return;
+            }
+            poorSeconds += passed;
+            if (poorSeconds < nextScanMoreAt - Rounding)
+                return;
+            nextScanMoreAt += SecondsBetweenScanMore;
+            // More of the room does not help the game to tell which surface is the floor.
+            if (doubtSeconds > 0)
+                return;
+            moreRoomUntil = now + SecondsOfNotice;
+            cues.Enqueue(new Cue(CueKind.ScanMore));
         }
 
         void Help(double passed)

@@ -1,4 +1,4 @@
-using CreatureHunt.UI;
+using CreatureHunt.Core;
 using NUnit.Framework;
 
 namespace CreatureHunt.Tests

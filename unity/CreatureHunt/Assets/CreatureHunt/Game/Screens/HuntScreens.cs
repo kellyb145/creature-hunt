@@ -8,7 +8,7 @@ namespace CreatureHunt.Game
 {
     /// <summary>
     /// All the buttons and pictures. It shows what HuntGame holds and tells what was pressed, and decides nothing. A child who
-    /// plays cannot read, so only the two screens for grown-ups have words.
+    /// plays cannot read, so there are words only on the two screens for grown-ups, and when the camera is off.
     /// </summary>
     public sealed class HuntScreens : MonoBehaviour
     {
@@ -24,6 +24,8 @@ namespace CreatureHunt.Game
         // The level pictures close by themselves, so that they are not in the way of a child who opened them by accident.
         const float SecondsForLevels = 6;
         const float StepsPerSecond = 2.5f;
+        const float NoticeInside = 0.62f;
+        static readonly Piece[] HeldPieces = { Piece.House, Piece.Gear };
         static readonly Color SlateColor = new Color32(70, 84, 102, 255), PanelColor = new Color32(28, 32, 39, 250),
             Dim = new Color32(46, 52, 61, 255), Held = new Color32(40, 140, 70, 255), Calm = new Color32(36, 104, 56, 255);
 
@@ -43,7 +45,7 @@ namespace CreatureHunt.Game
         string buildSha;
         PixelRect laidOutFor;
         int slots;
-        bool isLevelsOpen, isGrownUps;
+        bool isLevelsOpen, isGrownUps, isAlone;
         float sinceChange = float.PositiveInfinity, sinceLevels, time;
 
         /// <summary>Something was tapped, or held long enough if it has to be held.</summary>
@@ -114,6 +116,12 @@ namespace CreatureHunt.Game
             MakePlainButton(Piece.TestScreen, "Test screen", SlateColor);
             MakePlainButton(Piece.NewRoom, "Scan the room again", SlateColor);
             MakePlainButton(Piece.Back, "Back", SlateColor);
+            MakeButton(Piece.Restart, Icons.Green, true, Icon.Again, 0.7f);
+            // Last, so that they are in front of everything else.
+            MakePlated(Piece.Notice, Icons.Sky, true, Icon.Tablet, NoticeInside);
+            MakePlain(Piece.NoticeWords, PanelColor);
+            widgets[Piece.NoticeWords].Words = AddWords(widgets[Piece.NoticeWords].Place, TextAnchor.MiddleCenter);
+            widgets[Piece.NoticeWords].Words.text = ScreenMessages.For(Problem.CameraDenied);
             widgets[Piece.Build].Words.text = "For grown-ups" + (string.IsNullOrEmpty(buildSha) ? "" : "\nBuild " + buildSha);
 
             foreach (Widget widget in widgets.Values)
@@ -157,7 +165,8 @@ namespace CreatureHunt.Game
                     widgets[Piece.Play].Button.Pulses = true;
                     break;
             }
-            foreach (Piece held in new[] { Piece.House, Piece.Gear })
+            ShowNotice(game.Notice);
+            foreach (Piece held in HeldPieces)
                 widgets[held].Fill.fillAmount = widgets[held].Hold.Part;
         }
 
@@ -176,7 +185,7 @@ namespace CreatureHunt.Game
             Rect safe = UnityEngine.Screen.safeArea;
             var area = new PixelRect(safe.x, safe.y, safe.width, safe.height);
             bool isSamePlace = area.X == laidOutFor.X && area.Y == laidOutFor.Y && area.Width == laidOutFor.Width && area.Height == laidOutFor.Height;
-            if (screen == Screen && isSamePlace && slotsNeeded == slots)
+            if (screen == Screen && isSamePlace && slotsNeeded == slots && !isAlone)
                 return;
             if (screen != Screen)
                 sinceChange = 0;
@@ -224,10 +233,46 @@ namespace CreatureHunt.Game
             fill.fillAmount = Mathf.MoveTowards(fill.fillAmount, game.ScanFill, 0.02f);
             if (game.ScanFill == 0)
                 fill.fillAmount = 0;
-            widgets[Piece.Walker].Picture.sprite = icons[(int)(time * StepsPerSecond) % 2 == 0 ? Icon.Walk1 : Icon.Walk2];
+            widgets[Piece.Walker].Picture.sprite = Walking();
             Widget check = widgets[Piece.Check];
             check.Place.gameObject.SetActive(game.CanFinishScan);
             check.Button.Pulses = game.IsScanGood;
+            // Only a new scan helps when the game cannot tell which surface is the floor.
+            Widget restart = widgets[Piece.Restart];
+            restart.Place.gameObject.SetActive(game.Notice == Notice.FloorInDoubt);
+            restart.Button.Pulses = true;
+        }
+
+        Sprite Walking() => icons[(int)(time * StepsPerSecond) % 2 == 0 ? Icon.Walk1 : Icon.Walk2];
+
+        // One big picture that moves: an iPad that looks around, somebody who walks on, a scan that begins anew, or a camera that
+        // is off. Only for that last one there are words too, as a grown-up has to turn it on again.
+        void ShowNotice(Notice notice)
+        {
+            Widget widget = widgets[Piece.Notice];
+            bool isShown = Screen != HuntScreen.GrownUps && notice != Notice.None && notice != Notice.FloorInDoubt;
+            // Where nothing can be done before that, only the way out stays beside it.
+            isAlone = isShown && (notice == Notice.CameraOff || Screen == HuntScreen.Start || Screen == HuntScreen.Party);
+            if (isAlone)
+                foreach (KeyValuePair<Piece, Widget> other in widgets)
+                    if (other.Key != Piece.House && other.Key != Piece.Gear)
+                        other.Value.Place.gameObject.SetActive(false);
+            widget.Place.gameObject.SetActive(isShown);
+            widgets[Piece.NoticeWords].Place.gameObject.SetActive(isShown && notice == Notice.CameraOff);
+            if (!isShown)
+                return;
+            widget.Plate.sprite = icons.Plate(notice == Notice.ScanAgain ? Icons.Orange : Icons.Sky, isRound: true);
+            widget.Picture.sprite = notice switch
+            {
+                Notice.LookAround => icons[Icon.Tablet],
+                Notice.ScanAgain => icons[Icon.Again],
+                Notice.CameraOff => icons[Icon.NoCamera],
+                _ => Walking(),
+            };
+            float swing = notice == Notice.LookAround ? Mathf.Sin(time * 2.2f) : 0;
+            RectTransform picture = widget.Picture.rectTransform;
+            picture.anchoredPosition = new Vector2(swing * 0.075f * widget.Place.sizeDelta.x, 0);
+            picture.localRotation = Quaternion.Euler(0, 0, notice == Notice.ScanAgain ? -time * 120 : swing * -10);
         }
 
         void ShowSlots(HuntGame game)
