@@ -17,25 +17,35 @@ namespace CreatureHunt.Core
         public readonly float X;
         public readonly float Y;
         public readonly float Meters;
+        public readonly bool IsFound;
 
-        public ScreenTarget(int id, float x, float y, float meters)
+        public ScreenTarget(int id, float x, float y, float meters, bool isFound = false)
         {
             Id = id;
             X = x;
             Y = y;
             Meters = meters;
+            IsFound = isFound;
         }
     }
 
     public static class TapPicker
     {
-        /// <summary>The target nearest to the finger, if any is within the radius. Small fingers miss.</summary>
-        public static int? Pick(float x, float y, IReadOnlyList<ScreenTarget> targets, float radius)
+        /// <summary>
+        /// The target nearest to the finger, if any is within the radius. Small fingers miss. One not found yet goes before one
+        /// that was, however near that is.
+        /// </summary>
+        public static int? Pick(float x, float y, IReadOnlyList<ScreenTarget> targets, float radius) =>
+            Pick(x, y, targets, radius, found: false) ?? Pick(x, y, targets, radius, found: true);
+
+        static int? Pick(float x, float y, IReadOnlyList<ScreenTarget> targets, float radius, bool found)
         {
             int? best = null;
             double bestSquared = (double)radius * radius;
             foreach (ScreenTarget target in targets)
             {
+                if (target.IsFound != found)
+                    continue;
                 double dx = (double)target.X - x, dy = (double)target.Y - y;
                 double squared = dx * dx + dy * dy;
                 if (squared > bestSquared || best != null && squared == bestSquared)

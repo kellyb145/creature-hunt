@@ -37,14 +37,10 @@ namespace CreatureHunt.Core
 
         /// <summary>How far a place is from a surface: 0 when it is over or under it.</summary>
         public static float DistanceTo(RoomSurface surface, Vec3 p) =>
-            Inside(surface.Outline, p) ? 0f : EdgeDistance(surface.Outline, p);
+            surface.Covers(p) ? 0f : EdgeDistance(surface.Outline, p);
 
         /// <summary>True when the straight way from a to b goes through the wall, or touches it.</summary>
-        public static bool Crosses(Vec3 a, Vec3 b, RoomSurface wall)
-        {
-            (Vec3 from, Vec3 to) = Ends(wall);
-            return Meet(a, b, from, to);
-        }
+        public static bool Crosses(Vec3 a, Vec3 b, RoomSurface wall) => Meet(a, b, wall.End1, wall.End2);
 
         /// <summary>True when the straight way from a to b goes over a shape, even partly, or touches it.</summary>
         public static bool GoesOver(Vec3 a, Vec3 b, IReadOnlyList<Vec3> outline)
@@ -69,26 +65,11 @@ namespace CreatureHunt.Core
                 || DistanceToLine(from, a, b) < touching || DistanceToLine(to, a, b) < touching;
         }
 
-        // From above an upright surface is a line. These are its two ends.
-        static (Vec3, Vec3) Ends(RoomSurface wall)
-        {
-            Vec3 first = Farthest(wall.Outline, wall.Outline[0]);
-            return (first, Farthest(wall.Outline, first));
-        }
-
-        static Vec3 Farthest(IReadOnlyList<Vec3> points, Vec3 from)
-        {
-            Vec3 best = from;
-            foreach (Vec3 point in points)
-                if (Distance(point, from) > Distance(best, from))
-                    best = point;
-            return best;
-        }
-
         static double Side(Vec3 a, Vec3 b, Vec3 p) =>
             ((double)b.X - a.X) * ((double)p.Z - a.Z) - ((double)b.Z - a.Z) * ((double)p.X - a.X);
 
-        static float DistanceToLine(Vec3 p, Vec3 a, Vec3 b)
+        /// <summary>How far p is from the straight way between a and b.</summary>
+        public static float DistanceToLine(Vec3 p, Vec3 a, Vec3 b)
         {
             double dx = (double)b.X - a.X, dz = (double)b.Z - a.Z;
             double length = dx * dx + dz * dz;

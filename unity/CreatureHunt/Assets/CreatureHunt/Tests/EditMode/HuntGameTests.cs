@@ -46,7 +46,16 @@ namespace CreatureHunt.Tests
             {
                 Scan();
                 Game.FinishScan();
+                Approve();
                 Assert.AreEqual(GamePhase.Hunting, Game.Phase);
+            }
+
+            public void Approve()
+            {
+                Assert.AreEqual(GamePhase.Approving, Game.Phase);
+                Game.HoldApprove(true);
+                Wait(2.1);
+                Game.HoldApprove(false);
             }
 
             // Stands to the side of a creature, at the creature's height, looking at it or away from it.
@@ -103,9 +112,10 @@ namespace CreatureHunt.Tests
 
             Assert.IsTrue(play.Game.CanFinishScan);
             play.Game.FinishScan();
+            play.Approve();
             Assert.AreEqual(GamePhase.Hunting, play.Game.Phase);
             Assert.AreEqual(4, play.Game.Round.Creatures.Count);
-            CollectionAssert.AreEqual(new[] { CueKind.ScanStarted, CueKind.HuntStarted }, play.Cues().Select(cue => cue.Kind));
+            CollectionAssert.AreEqual(new[] { CueKind.ScanStarted, CueKind.ApprovalAsked, CueKind.HuntStarted }, play.Cues().Select(cue => cue.Kind));
         }
 
         [Test]
@@ -121,12 +131,14 @@ namespace CreatureHunt.Tests
             play.Game.StartScan();
             var here = new SeekerLook(new Vec3(0, 1.4f, 0), new Vec3(0, 0, 1), true);
             play.Tick(here);
+            play.Wait(2);
             for (int i = 0; i < 6; i++)
                 play.Tick(new SeekerLook(new Vec3(7, 1.4f, 0), new Vec3(0, 0, 1), true));
             play.Tick(new SeekerLook(new Vec3(7, 1.4f, 0), new Vec3(0, 0, 1), false));
             play.Tick(here);
             play.Wait(2);
             play.Game.FinishScan();
+            play.Approve();
 
             Assert.AreEqual(GamePhase.Hunting, play.Game.Phase);
             Assert.IsTrue(play.Game.Round.Creatures.All(creature => creature.Pose.Position.X < 3));
@@ -237,6 +249,7 @@ namespace CreatureHunt.Tests
             play.StandBy(creature, 1);
             play.Game.Tap(creature.Id);
             play.StandBy(creature, 1);
+            play.Wait(1.5);
             play.Game.Tap(creature.Id);
 
             CollectionAssert.AreEqual(new[] { CueKind.Found, CueKind.TrickAgain }, play.Cues().Select(cue => cue.Kind));
@@ -316,6 +329,235 @@ namespace CreatureHunt.Tests
 
             play.Game.PlayAgain();
             Assert.AreEqual(GamePhase.Hunting, play.Game.Phase);
+        }
+
+        [Test]
+        public void No_creature_exists_until_a_grown_up_has_held_the_button_for_two_seconds()
+        {
+            var play = new Play(PracticeRooms.LivingRoom());
+            play.Scan();
+            play.Game.FinishScan();
+            play.Wait(10);
+
+            Assert.AreEqual(GamePhase.Approving, play.Game.Phase);
+            Assert.IsNull(play.Game.Round);
+            Assert.IsNotEmpty(play.Game.Proposed.Ground.Places, "the area to show");
+            Assert.AreEqual(0f, play.Game.Proposed.FloorY!.Value, 0.01f);
+
+            play.Game.HoldApprove(true);
+            play.Wait(1.85);
+            Assert.IsNull(play.Game.Round);
+            Assert.That(play.Game.Approved, Is.InRange(0.9f, 0.99f));
+            play.Wait(0.15);
+            Assert.AreEqual(GamePhase.Hunting, play.Game.Phase);
+            Assert.IsNull(play.Game.Proposed);
+        }
+
+        [Test]
+        public void Letting_go_or_losing_tracking_starts_the_two_seconds_again([Values] bool letsGo)
+        {
+            var play = new Play(PracticeRooms.LivingRoom());
+            play.Scan();
+            play.Game.FinishScan();
+            play.Game.HoldApprove(true);
+            play.Wait(1.5);
+            if (letsGo)
+            {
+                play.Game.HoldApprove(false);
+                play.Wait(0.2);
+                play.Game.HoldApprove(true);
+            }
+            else
+            {
+                play.Tick(new SeekerLook(play.Game.Look.Position, play.Game.Look.Forward, false));
+                play.Tick(new SeekerLook(play.Game.Look.Position, play.Game.Look.Forward, true));
+            }
+            play.Wait(1.5);
+
+            Assert.AreEqual(GamePhase.Approving, play.Game.Phase);
+        }
+
+        [Test]
+        public void One_very_long_frame_is_not_two_seconds_of_holding()
+        {
+            var play = new Play(PracticeRooms.LivingRoom());
+            play.Scan();
+            play.Game.FinishScan();
+            play.Game.HoldApprove(true);
+            play.Now += 5;
+            play.Tick(play.Game.Look);
+
+            Assert.AreEqual(GamePhase.Approving, play.Game.Phase);
+        }
+
+        [Test]
+        public void Scan_again_is_the_other_choice()
+        {
+            var play = new Play(PracticeRooms.LivingRoom());
+            play.Scan();
+            play.Game.FinishScan();
+            play.Game.StartScan();
+            play.Game.HoldApprove(true);
+            play.Wait(3);
+
+            Assert.AreEqual(GamePhase.Scanning, play.Game.Phase);
+            Assert.IsNull(play.Game.Proposed);
+        }
+
+        [Test]
+        public void Creatures_are_only_put_in_the_approved_area([Values] Level level)
+        {
+            var play = new Play(PracticeRooms.LivingRoom());
+            play.Game.SetLevel(level);
+            play.Scan();
+            play.Game.FinishScan();
+            List<Vec3> area = play.Game.Proposed.Ground.Places.ToList();
+            play.Approve();
+
+            for (int round = 0; round < 5; round++)
+            {
+                Assert.IsTrue(play.Game.Round.Creatures.All(creature => area.Any(p => Vec3.Distance(p, creature.Pose.Position) < 0.001f)));
+                play.FindAll();
+                play.Game.PlayAgain();
+            }
+        }
+
+        [Test]
+        public void The_scan_cannot_finish_while_tracking_is_lost()
+        {
+            var play = new Play(PracticeRooms.LivingRoom());
+            play.Scan();
+            play.Tick(new SeekerLook(play.Game.Look.Position, play.Game.Look.Forward, false));
+            Assert.IsFalse(play.Game.CanFinishScan);
+            play.Game.FinishScan();
+
+            Assert.AreEqual(GamePhase.Scanning, play.Game.Phase);
+        }
+
+        [Test]
+        public void A_jump_that_lasts_starts_the_scan_over()
+        {
+            var play = new Play(PracticeRooms.LivingRoom());
+            play.Scan();
+            play.Cues();
+            var there = new SeekerLook(new Vec3(play.Game.Look.Position.X + 1.5f, 1.4f, play.Game.Look.Position.Z), new Vec3(0, 0, 1), true);
+            for (int i = 0; i < 12; i++)
+                play.Tick(there);
+
+            Assert.AreEqual(GamePhase.Scanning, play.Game.Phase);
+            CollectionAssert.AreEqual(new[] { CueKind.ScanRestarted }, play.Cues().Select(cue => cue.Kind));
+            play.Wait(3);
+            Assert.IsEmpty(play.Cues(), "it starts over once");
+        }
+
+        [Test]
+        public void After_the_app_was_away_no_old_place_is_used_again(
+            [Values(GamePhase.Start, GamePhase.Scanning, GamePhase.Approving, GamePhase.Hunting, GamePhase.Party)] GamePhase at)
+        {
+            var play = new Play(PracticeRooms.LivingRoom());
+            play.Scan();
+            if (at != GamePhase.Scanning)
+                play.Game.FinishScan();
+            if (at != GamePhase.Scanning && at != GamePhase.Approving)
+                play.Approve();
+            if (at == GamePhase.Start)
+                play.Game.GoToStart();
+            if (at == GamePhase.Party)
+                play.FindAll();
+            Assert.AreEqual(at, play.Game.Phase);
+            play.Game.WasAway();
+
+            Assert.IsFalse(play.Game.CanPlayAgain);
+            Assert.IsFalse(play.Game.CanFinishScan);
+            Assert.IsNull(play.Game.Proposed);
+            Assert.AreEqual(at == GamePhase.Start || at == GamePhase.Party ? at : GamePhase.Scanning, play.Game.Phase);
+        }
+
+        [Test]
+        public void Stop_pressed_twice_does_not_start_another_round()
+        {
+            Play play = Hunting();
+            play.Wait(1);
+            MainButton.Press(play.Game);
+            MainButton.Press(play.Game);
+            play.Wait(0.3);
+            MainButton.Press(play.Game);
+            Assert.AreEqual(GamePhase.Start, play.Game.Phase);
+
+            play.Wait(0.5);
+            MainButton.Press(play.Game);
+            Assert.AreEqual(GamePhase.Hunting, play.Game.Phase);
+        }
+
+        [Test]
+        public void Done_pressed_twice_still_asks_the_grown_up()
+        {
+            var play = new Play(PracticeRooms.LivingRoom());
+            play.Scan();
+            MainButton.Press(play.Game);
+            MainButton.Press(play.Game);
+
+            Assert.AreEqual(GamePhase.Approving, play.Game.Phase);
+            Assert.IsTrue(play.Cues().Any(cue => cue.Kind == CueKind.ApprovalAsked));
+        }
+
+        [Test]
+        public void Going_to_the_start_twice_is_the_same_as_once()
+        {
+            Play play = Hunting();
+            play.Game.GoToStart();
+            play.Game.GoToStart();
+
+            CollectionAssert.AreEqual(new[] { CueKind.WentToStart }, play.Cues().Select(cue => cue.Kind));
+        }
+
+        [Test]
+        public void Tapping_a_found_creature_all_the_time_lets_each_trick_end()
+        {
+            Play play = Hunting();
+            HiddenCreature creature = play.Game.Round.Creatures[0];
+            for (int i = 0; i < 31; i++)
+            {
+                play.StandBy(creature, 1);
+                play.Game.Tap(creature.Id);
+            }
+
+            // 3 seconds: found at once, then a trick at 1.5 and 3.0 seconds.
+            CollectionAssert.AreEqual(new[] { CueKind.Found, CueKind.TrickAgain, CueKind.TrickAgain }, play.Cues().Select(cue => cue.Kind));
+        }
+
+        [Test]
+        public void The_grown_up_is_told_what_to_block_off_and_which_floor_was_chosen()
+        {
+            var play = new Play(PracticeRooms.LivingRoom());
+            play.Scan();
+            play.Game.FinishScan();
+            string words = ApprovalWords.For(play.Game.Proposed, play.Game.Look.Position);
+
+            foreach (string word in new[] { "GROWN-UP", "Block off", "stairs", "stoves", "fireplaces", "gates", "Scan again", "1.4 m below the iPad" })
+                StringAssert.Contains(word, words);
+        }
+
+        [Test]
+        public void A_jump_right_after_a_scan_started_starts_it_again()
+        {
+            // The surfaces may have been seen from the old place already. Nobody walked yet, so nothing is said about a lost place.
+            var game = new HuntGame(Species.All, 1);
+            var none = new List<RoomSurface>();
+            void Stand(double from, double to, float x)
+            {
+                for (double now = from; now < to; now += 0.1)
+                    game.Tick(now, new SeekerLook(new Vec3(x, 1.4f, 0), new Vec3(0, 0, 1), true), none);
+            }
+            Stand(0, 0.25, 0);
+            game.StartScan();
+            game.TryTakeCue(out _);
+            Stand(0.3, 2, 3);
+
+            Assert.IsTrue(game.TryTakeCue(out Cue cue));
+            Assert.AreEqual(CueKind.ScanStarted, cue.Kind);
+            Stand(2, 6, 3);
+            Assert.IsFalse(game.TryTakeCue(out _), "once is enough");
         }
     }
 }

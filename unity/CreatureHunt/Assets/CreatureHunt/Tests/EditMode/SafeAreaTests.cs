@@ -8,13 +8,21 @@ namespace CreatureHunt.Tests
     {
         static Vec3 At(float x, float z) => new Vec3(x, 1.4f, z);
 
+        // A place counts once three readings in a row agree on it.
+        static SafeArea Standing(float x, float z)
+        {
+            var safe = new SafeArea();
+            for (int i = 0; i < 3; i++)
+                safe.AddStep(At(x, z));
+            return safe;
+        }
+
         static Vec3 Ground(float x, float z) => new Vec3(x, 0, z);
 
         [Test]
         public void Safe_is_within_one_metre_of_the_walk()
         {
-            var safe = new SafeArea();
-            safe.AddStep(At(0, 0));
+            SafeArea safe = Standing(0, 0);
 
             Assert.IsTrue(safe.Contains(Ground(0.99f, 0)));
             Assert.IsFalse(safe.Contains(Ground(1.01f, 0)));
@@ -34,8 +42,7 @@ namespace CreatureHunt.Tests
         [Test]
         public void A_wall_blocks_the_other_side()
         {
-            var safe = new SafeArea();
-            safe.AddStep(At(0, 0));
+            SafeArea safe = Standing(0, 0);
             RoomSurface wall = Wall(0.3f);
 
             Assert.IsTrue(safe.Contains(Ground(0.6f, 0)));
@@ -46,8 +53,8 @@ namespace CreatureHunt.Tests
         [Test]
         public void A_place_behind_a_wall_can_be_reached_from_a_step_on_its_side()
         {
-            var safe = new SafeArea();
-            safe.AddStep(At(0, 0));
+            SafeArea safe = Standing(0, 0);
+            safe.AddStep(At(0.35f, 0));
             safe.AddStep(At(0.7f, 0));
 
             Assert.IsTrue(safe.CanReach(Ground(0.6f, 0), new[] { Wall(0.3f) }));
@@ -56,8 +63,7 @@ namespace CreatureHunt.Tests
         [Test]
         public void One_wild_reading_does_not_join_the_safe_area()
         {
-            var safe = new SafeArea();
-            safe.AddStep(At(0, 0));
+            SafeArea safe = Standing(0, 0);
             safe.AddStep(At(6, 0));
             safe.AddStep(At(0.1f, 0));
             safe.AddStep(At(6, 0));
@@ -70,8 +76,7 @@ namespace CreatureHunt.Tests
         [Test]
         public void Three_readings_in_different_far_places_do_not_join()
         {
-            var safe = new SafeArea();
-            safe.AddStep(At(0, 0));
+            SafeArea safe = Standing(0, 0);
             safe.AddStep(At(6, 0));
             safe.AddStep(At(6, 4));
             safe.AddStep(At(6, 8));
@@ -82,14 +87,36 @@ namespace CreatureHunt.Tests
         [Test]
         public void Three_steady_readings_after_a_jump_do()
         {
-            var safe = new SafeArea();
-            safe.AddStep(At(0, 0));
+            SafeArea safe = Standing(0, 0);
             safe.AddStep(At(6, 0));
             safe.AddStep(At(6.1f, 0));
             Assert.IsFalse(safe.Contains(Ground(6, 0)));
+            Assert.IsTrue(safe.Contains(Ground(0, 0)));
 
-            safe.AddStep(At(6.1f, 0.1f));
+            Assert.IsTrue(safe.AddStep(At(6.1f, 0.1f)), "it says that the places from before are worth nothing now");
             Assert.IsTrue(safe.Contains(Ground(6, 0)));
+        }
+
+        [Test]
+        public void A_jump_before_the_first_place_was_sure_counts_as_a_jump_too()
+        {
+            // Surfaces may have been seen from the first place already.
+            var safe = new SafeArea();
+            Assert.IsFalse(safe.AddStep(At(6, 0)));
+            Assert.IsFalse(safe.AddStep(At(0, 0)));
+            Assert.IsFalse(safe.AddStep(At(0.1f, 0)));
+            Assert.IsTrue(safe.AddStep(At(0.2f, 0)));
+            Assert.IsFalse(safe.AddStep(At(0.3f, 0)));
+        }
+
+        [Test]
+        public void A_jump_while_walking_back_the_other_way_is_still_a_jump()
+        {
+            // The third reading is near the old place and near the jumped one, so it does not show which is right.
+            SafeArea safe = Standing(0, 0);
+            Assert.IsFalse(safe.AddStep(At(0.85f, 0)));
+            Assert.IsFalse(safe.AddStep(At(0.45f, 0)));
+            Assert.IsTrue(safe.AddStep(At(0.4f, 0)));
         }
 
         [Test]
@@ -97,7 +124,8 @@ namespace CreatureHunt.Tests
         {
             var safe = new SafeArea();
             safe.AddStep(new Vec3(float.NaN, 1.4f, 0));
-            safe.AddStep(At(0, 0));
+            for (int i = 0; i < 3; i++)
+                safe.AddStep(At(0, 0));
 
             Assert.AreEqual(1, safe.Steps.Count);
             Assert.IsTrue(safe.Contains(Ground(0, 0)));
@@ -118,7 +146,7 @@ namespace CreatureHunt.Tests
         {
             var safe = new SafeArea();
             Assert.AreEqual(0f, safe.WalkedArea);
-            safe.AddStep(At(0, 0));
+            safe = Standing(0, 0);
             Assert.AreEqual(3.14f, safe.WalkedArea, 0.15f);
 
             for (int i = 1; i <= 10; i++)

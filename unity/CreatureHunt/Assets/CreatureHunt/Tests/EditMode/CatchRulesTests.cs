@@ -25,6 +25,16 @@ namespace CreatureHunt.Tests
         }
 
         [Test]
+        public void A_near_miss_picks_one_not_found_yet_before_a_nearer_found_one()
+        {
+            var found = new ScreenTarget(1, 510, 500, 1f, isFound: true);
+            var hidden = new ScreenTarget(2, 580, 500, 1f);
+
+            Assert.AreEqual(2, TapPicker.Pick(500, 500, new[] { found, hidden }, 100));
+            Assert.AreEqual(1, TapPicker.Pick(500, 500, new[] { found }, 100));
+        }
+
+        [Test]
         public void Looking_for_a_second_finds_on_Easy()
         {
             var timer = new LookTimer();

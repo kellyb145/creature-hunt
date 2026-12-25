@@ -8,12 +8,12 @@ namespace CreatureHunt.Tests
 {
     public class RoomModelTests
     {
-        internal static RoomModel ModelOf(PracticeRoom room)
+        internal static RoomModel ModelOf(PracticeRoom room, bool tableAndWallSpots = false)
         {
             var safe = new SafeArea();
             foreach (Vec3 step in room.Walk)
                 safe.AddStep(step);
-            return new RoomModel(room.Surfaces, safe);
+            return new RoomModel(room.Surfaces, safe, tableAndWallSpots);
         }
 
         internal static RoomSurface Flat(string id, SurfaceKind kind, float x, float y, float z, float width, float depth) =>
@@ -106,12 +106,13 @@ namespace CreatureHunt.Tests
         }
 
         [Test]
-        public void A_short_unnamed_upright_is_ignored()
+        public void Only_a_very_low_unnamed_upright_is_ignored()
         {
-            var side = new RoomSurface("side", SurfaceKind.Other, new Vec3(0, 0.4f, 0), new Vec3(1, 0, 0), new[]
-                { new Vec3(0, 0, -1), new Vec3(0, 0, 1), new Vec3(0, 0.8f, 1), new Vec3(0, 0.8f, -1) });
+            RoomSurface Side(float top) => new RoomSurface("side", SurfaceKind.Other, new Vec3(0, top / 2, 0), new Vec3(1, 0, 0), new[]
+                { new Vec3(0, 0, -1), new Vec3(0, 0, 1), new Vec3(0, top, 1), new Vec3(0, top, -1) });
 
-            Assert.IsEmpty(new RoomModel(new[] { side }, new SafeArea()).Uprights);
+            Assert.IsEmpty(new RoomModel(new[] { Side(0.25f) }, new SafeArea()).Uprights);
+            Assert.AreEqual(1, new RoomModel(new[] { Side(0.35f) }, new SafeArea()).Uprights.Count);
         }
 
         [Test]
@@ -137,7 +138,8 @@ namespace CreatureHunt.Tests
         {
             var safe = new SafeArea();
             foreach (Vec3 step in steps)
-                safe.AddStep(step);
+                for (int i = 0; i < 3; i++)
+                    safe.AddStep(step);
             return safe;
         }
     }

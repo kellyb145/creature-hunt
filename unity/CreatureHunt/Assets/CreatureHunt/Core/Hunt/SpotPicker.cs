@@ -17,17 +17,19 @@ namespace CreatureHunt.Core
         /// <summary>Gives up to count spots: fewer when the room has too few.</summary>
         public static IReadOnlyList<Spot> Pick(IReadOnlyList<Spot> spots, Level level, int count, Vec3 seeker, int seed, IReadOnlyList<Vec3> recent)
         {
-            IReadOnlyList<Band> bands = LevelRules.For(level).Bands;
+            LevelRules rules = LevelRules.For(level);
+            IReadOnlyList<Band> bands = rules.Bands;
             Band hardest = bands[bands.Count - 1];
             List<Spot> allowed = spots.Where(spot => bands.Contains(spot.Band)).ToList();
             List<Spot> awayFromRecent = allowed.Where(spot => recent.All(place => Flat.Distance(place, spot.Pose.Position) > FromRecent)).ToList();
             List<Spot> awayFromBoth = awayFromRecent.Where(spot => Flat.Distance(seeker, spot.Pose.Position) >= FromSeeker).ToList();
+            List<Spot> farFromSeeker = awayFromBoth.Where(spot => Flat.Distance(seeker, spot.Pose.Position) >= rules.FromSeekerMeters).ToList();
 
             var random = new Random(seed);
             var best = new List<Spot>();
             // From what we want most to what we settle for. The next is tried only when the one before gave too few.
             foreach ((List<Spot> from, float apart) in new[]
-                { (awayFromBoth, WideApart), (awayFromRecent, WideApart), (allowed, WideApart), (allowed, CloseApart) })
+                { (farFromSeeker, WideApart), (awayFromBoth, WideApart), (awayFromRecent, WideApart), (allowed, WideApart), (allowed, CloseApart) })
             {
                 int bestScore = Score(best);
                 for (int i = 0; i < Shuffles; i++)
@@ -59,6 +61,24 @@ namespace CreatureHunt.Core
                         picked.Add(spot);
                 return picked;
             }
+        }
+
+        /// <summary>Quick: true when at least two creatures would fit at this level, which is the fewest a round needs.</summary>
+        public static bool HasRoomForTwo(IReadOnlyList<Spot> spots, Level level)
+        {
+            IReadOnlyList<Band> bands = LevelRules.For(level).Bands;
+            Spot? first = null;
+            foreach (Spot spot in spots)
+            {
+                if (!bands.Contains(spot.Band))
+                    continue;
+                if (first == null)
+                    first = spot;
+                // Far from the first one is enough; two others might fit when this finds none, but then the room is tiny.
+                else if (Flat.Distance(first.Value.Pose.Position, spot.Pose.Position) >= CloseApart)
+                    return true;
+            }
+            return false;
         }
 
         static bool Fits(List<Spot> picked, Spot spot, float apart)

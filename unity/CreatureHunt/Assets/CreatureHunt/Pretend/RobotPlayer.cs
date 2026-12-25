@@ -28,6 +28,7 @@ namespace CreatureHunt.Pretend
         double arrivedAt = double.NaN;
         double watchUntil = double.NaN;
         int target;
+        RoomModel asked;
 
         public SeekerLook Look { get; private set; }
 
@@ -60,6 +61,11 @@ namespace CreatureHunt.Pretend
                     break;
                 case GamePhase.Scanning:
                     Scan(now, step);
+                    break;
+                case GamePhase.Approving:
+                    if (pressesButtons && game.Proposed != asked)
+                        game.HoldApprove(true);
+                    asked = game.Proposed;
                     break;
                 case GamePhase.Hunting:
                     Hunt(now, step);

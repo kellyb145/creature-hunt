@@ -1,0 +1,285 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace CreatureHunt.Core
+{
+    /// <summary>
+    /// The floor a child may be sent to. A place counts only when floor was recognized all the way from where the grown-up
+    /// walked, nothing stands in the way, and it is well away from every drop and from every edge of the floor that has no
+    /// wall, since stairs may begin there. When in doubt a place is left out.
+    /// </summary>
+    public sealed class SafeGround
+    {
+        public const float Grid = 0.25f;
+        internal const float Rounding = 0.0005f;
+
+        // Room for the creature's own body.
+        internal const float BodyRadius = 0.15f;
+
+        const float FromDrops = 0.5f;
+        const float FromThings = 0.5f;
+
+        // The way there may not come nearer to a drop than this, unless the grown-up already stood nearer.
+        const float WayFromDrops = 0.25f;
+
+        // A scan leaves small holes. Anything narrower than this between two pieces of floor, or before a wall, is one.
+        const float SmallHole = 0.2f;
+
+        const float EdgeStep = 0.05f;
+        const float PastCorner = 0.005f;
+        const float WayStep = 0.025f;
+        static readonly float[] AcrossHole = { 0.01f, 0.05f, 0.10f, 0.15f, SmallHole };
+
+        readonly RoomModel room;
+        readonly List<Vec3> steps;
+        readonly List<RoomSurface> lowUprights;
+        readonly List<RoomSurface> keptAwayFrom;
+
+        // Points along every edge of the floor where a drop may begin, and along the edges of drops that were seen.
+        readonly List<Vec3> edges = new List<Vec3>();
+
+        readonly List<Vec3> places = new List<Vec3>();
+        readonly IEnumerator<bool> work;
+        bool isDone;
+
+        /// <summary>
+        /// The places on open floor, on a grid, each at the height of the floor there. Asking for them does what is left of
+        /// the work.
+        /// </summary>
+        public IReadOnlyList<Vec3> Places
+        {
+            get
+            {
+                Continue(int.MaxValue);
+                return places;
+            }
+        }
+
+        internal SafeGround(RoomModel room)
+        {
+            this.room = room;
+            steps = Thinned(room.Safe.Steps);
+            lowUprights = room.Uprights.Except(room.TallUprights).ToList();
+            // Furniture the iPad can name may have a creature beside it only when its names are believed.
+            keptAwayFrom = room.Raised.Where(surface => !room.TableAndWallSpots
+                || surface.Kind != SurfaceKind.Table && surface.Kind != SurfaceKind.Seat).ToList();
+            work = Work().GetEnumerator();
+        }
+
+        /// <summary>Does a small part of the work, so that it can be spread over many frames. Gives true when all is done.</summary>
+        public bool Continue(int parts)
+        {
+            for (int i = 0; i < parts && !isDone; i++)
+                isDone = !work.MoveNext();
+            return isDone;
+        }
+
+        // Each value given is one part of the work done.
+        IEnumerable<bool> Work()
+        {
+            if (room.FloorY == null || steps.Count == 0)
+                yield break;
+            // One point of an edge is far less work than one place.
+            const int edgePointsInPart = 5;
+            int points = 0;
+            foreach (bool point in FindEdges())
+                if (++points % edgePointsInPart == 0)
+                    yield return true;
+            foreach (Vec3 p in GridNearWalk())
+            {
+                if (FloorAt(p) is RoomSurface floor && IsClear(room.Raised, p, BodyRadius) && IsSafe(p) && MetersIn(p) != null)
+                    places.Add(new Vec3(p.X, floor.Center.Y, p.Z));
+                yield return true;
+            }
+        }
+
+        /// <summary>Every point of the grid within reach of the walk, safe or not, at the height of the floor.</summary>
+        internal IEnumerable<Vec3> GridNearWalk()
+        {
+            var cells = new HashSet<(int, int)>();
+            int reach = (int)Math.Ceiling(SafeArea.Reach / Grid);
+            foreach (Vec3 step in steps)
+            {
+                int middleX = (int)Math.Round(step.X / Grid), middleZ = (int)Math.Round(step.Z / Grid);
+                for (int x = middleX - reach; x <= middleX + reach; x++)
+                    for (int z = middleZ - reach; z <= middleZ + reach; z++)
+                        if (Flat.Distance(step, new Vec3(x * Grid, 0, z * Grid)) <= SafeArea.Reach)
+                            cells.Add((x, z));
+            }
+            return cells.OrderBy(cell => cell).Select(cell => new Vec3(cell.Item1 * Grid, room.FloorY.Value, cell.Item2 * Grid));
+        }
+
+        /// <summary>The rules every place keeps, on the floor or not. Nothing relaxes these.</summary>
+        internal bool IsSafe(Vec3 p) =>
+            IsClear(keptAwayFrom, p, FromThings)
+            && IsClear(lowUprights, p, FromThings)
+            && IsClear(room.TallUprights, p, BodyRadius)
+            && IsAwayFromDrops(p);
+
+        internal bool IsAwayFromDrops(Vec3 p) =>
+            IsClear(room.Lower, p, FromDrops)
+            && !edges.Any(edge => Flat.Distance(edge, p) < FromDrops - Rounding && !IsWalledOff(p, edge));
+
+        /// <summary>
+        /// How far in over or under furniture a place is, from the side where someone walked: 0 on open floor. Nothing when
+        /// there is no safe way there.
+        /// </summary>
+        internal float? MetersIn(Vec3 p)
+        {
+            List<RoomSurface> around = room.Raised.Where(surface => surface.Covers(p)).ToList();
+            List<RoomSurface> inTheWay = room.Raised.Except(around).Where(surface => !surface.IsFar(p, SafeArea.Reach)).ToList();
+            List<RoomSurface> uprights = room.Uprights.Where(surface => !surface.IsFar(p, SafeArea.Reach)).ToList();
+            List<Vec3> edgesNear = null;
+            float? best = null;
+            foreach (Vec3 step in steps.Where(step => Flat.Distance(step, p) <= SafeArea.Reach).OrderBy(step => Flat.Distance(step, p)))
+            {
+                if (around.Any(surface => surface.Covers(step))
+                    || uprights.Any(upright => Flat.Crosses(step, p, upright))
+                    || inTheWay.Any(surface => Flat.GoesOver(step, p, surface.Outline))
+                    || room.Lower.Any(surface => !surface.IsFar(p, SafeArea.Reach) && Flat.GoesOver(step, p, surface.Outline))
+                    || !HasFloorAllTheWay(step, p, around))
+                    continue;
+                edgesNear ??= edges.Where(edge => Flat.Distance(edge, p) <= SafeArea.Reach + WayFromDrops).ToList();
+                if (edgesNear.Any(edge => IsTooNear(step, p, edge)))
+                    continue;
+                float metersIn = around.Count == 0 ? 0f : LastInside(around, p, step);
+                if (best == null || metersIn < best)
+                    best = metersIn;
+                if (best == 0f)
+                    break;
+            }
+            return best;
+        }
+
+        internal static bool IsClear(IEnumerable<RoomSurface> things, Vec3 p, float distance)
+        {
+            foreach (RoomSurface thing in things)
+                if (!thing.IsFar(p, distance) && !(Flat.DistanceTo(thing, p) >= distance - Rounding)) // an unknown distance is not clear
+                    return false;
+            return true;
+        }
+
+        internal static bool IsInside(RoomSurface surface, Vec3 p, float margin) =>
+            surface.Covers(p) && Flat.EdgeDistance(surface.Outline, p) >= margin - Rounding;
+
+        // The piece of floor a creature fits on here.
+        RoomSurface FloorAt(Vec3 p) => room.Floors.FirstOrDefault(floor => IsInside(floor, p, BodyRadius));
+
+        static bool IsTooNear(Vec3 step, Vec3 p, Vec3 edge)
+        {
+            float distance = Flat.DistanceToLine(edge, step, p);
+            return distance < WayFromDrops - Rounding && distance < Flat.Distance(edge, step) - Rounding;
+        }
+
+        // Someone who walked up and down for a long time stood in the same places again and again. Once is enough.
+        static List<Vec3> Thinned(IReadOnlyList<Vec3> walk)
+        {
+            const float apart = 0.1f;
+            var seen = new HashSet<(int, int)>();
+            return walk.Where(step => seen.Add(((int)Math.Floor(step.X / apart), (int)Math.Floor(step.Z / apart)))).ToList();
+        }
+
+        bool HasFloorAllTheWay(Vec3 step, Vec3 p, List<RoomSurface> around)
+        {
+            float distance = Flat.Distance(step, p);
+            int parts = (int)Math.Ceiling(distance / WayStep);
+            float missing = 0;
+            RoomSurface floor = null;
+            for (int i = 0; i <= parts; i++)
+            {
+                float part = parts == 0 ? 0 : (float)i / parts;
+                var here = new Vec3(step.X + (p.X - step.X) * part, 0, step.Z + (p.Z - step.Z) * part);
+                if (floor == null || !floor.Covers(here))
+                    floor = room.Floors.FirstOrDefault(surface => surface.Covers(here)) ?? around.FirstOrDefault(surface => surface.Covers(here));
+                missing = floor != null ? 0 : missing + distance / parts;
+                if (missing > SmallHole + Rounding)
+                    return false;
+            }
+            return true;
+        }
+
+        IEnumerable<bool> FindEdges()
+        {
+            // The iPad rarely sees the floor under furniture. Only furniture whose name is believed says that floor goes on there.
+            List<RoomSurface> standing = room.Raised.Except(keptAwayFrom).ToList();
+            foreach (RoomSurface floor in room.Floors)
+                foreach ((Vec3 point, Vec3 along) in PointsRound(floor))
+                {
+                    if (IsNearWalk(point) && !HasGroundBeyond(floor, point, along, standing))
+                        edges.Add(point);
+                    yield return true;
+                }
+            foreach (RoomSurface lower in room.Lower)
+                foreach ((Vec3 point, Vec3 _) in PointsRound(lower))
+                {
+                    if (IsNearWalk(point))
+                        edges.Add(point);
+                    yield return true;
+                }
+        }
+
+        bool IsNearWalk(Vec3 p) => steps.Any(step => Flat.Distance(step, p) <= SafeArea.Reach + FromDrops);
+
+        // Points along the outline, and the direction of the outline there. Each side starts just past its corner, where it is
+        // clear which way is out.
+        static IEnumerable<(Vec3 point, Vec3 along)> PointsRound(RoomSurface surface)
+        {
+            for (int i = 0; i < surface.Outline.Count; i++)
+            {
+                Vec3 a = surface.Outline[i], b = surface.Outline[(i + 1) % surface.Outline.Count];
+                float length = Flat.Distance(a, b);
+                int parts = Math.Max(1, (int)Math.Ceiling(length / EdgeStep));
+                Vec3 along = length == 0 ? new Vec3(0, 0, 0) : new Vec3((b.X - a.X) / length, 0, (b.Z - a.Z) / length);
+                for (int part = 0; part < parts; part++)
+                {
+                    float at = part == 0 ? Math.Min(PastCorner, length / 2) : length * part / parts;
+                    yield return (new Vec3(a.X + along.X * at, 0, a.Z + along.Z * at), along);
+                }
+            }
+        }
+
+        // Just past an edge of the floor there may be more floor, a wall or known furniture. If not, it may be a drop.
+        bool HasGroundBeyond(RoomSurface floor, Vec3 point, Vec3 along, List<RoomSurface> standing)
+        {
+            Vec3 Past(float sideways, float distance) =>
+                new Vec3(point.X + along.Z * sideways * distance, 0, point.Z - along.X * sideways * distance);
+
+            bool insideOneWay = floor.Covers(Past(1, AcrossHole[0])), insideOther = floor.Covers(Past(-1, AcrossHole[0]));
+            if (insideOneWay == insideOther)
+                return false;
+            float side = insideOneWay ? -1 : 1;
+            foreach (float distance in AcrossHole)
+            {
+                Vec3 past = Past(side, distance);
+                if (room.TallUprights.Any(wall => Flat.Crosses(point, past, wall)))
+                    return true;
+                if (room.Lower.Any(surface => surface.Covers(past)))
+                    return false;
+                if (room.Floors.Any(surface => surface.Covers(past)) || standing.Any(surface => surface.Covers(past)))
+                    return true;
+            }
+            return false;
+        }
+
+        // A wall between a place and an edge counts only when the way round its nearer end is long enough too.
+        bool IsWalledOff(Vec3 p, Vec3 edge) => room.TallUprights.Any(wall => !wall.IsFar(p, FromDrops) && Flat.Crosses(p, edge, wall)
+            && Flat.Distance(p, wall.End1) + Flat.Distance(wall.End1, edge) >= FromDrops
+            && Flat.Distance(p, wall.End2) + Flat.Distance(wall.End2, edge) >= FromDrops);
+
+        // Goes from p toward the step in centimeters and gives the last place still over or under one of the surfaces.
+        static float LastInside(List<RoomSurface> around, Vec3 p, Vec3 step)
+        {
+            const float centimeter = 0.01f;
+            float distance = Flat.Distance(p, step), last = 0f;
+            for (float along = centimeter; along < distance; along += centimeter)
+            {
+                float part = along / distance;
+                var here = new Vec3(p.X + (step.X - p.X) * part, 0, p.Z + (step.Z - p.Z) * part);
+                if (around.Any(surface => surface.Covers(here)))
+                    last = along;
+            }
+            return last;
+        }
+    }
+}

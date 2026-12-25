@@ -46,7 +46,10 @@ namespace CreatureHunt.Tests
         [Test]
         public void One_left_to_hide_needs_only_one_spot()
         {
-            HuntPlan plan = Make(PracticeRooms.AlmostNothing(), Level.Easy, 1);
+            // Only the middle is far enough from the edges.
+            var room = new PracticeRoom("one place", new[] { RoomModelTests.Flat("floor", SurfaceKind.Floor, 0, 0, 0, 1.2f, 1.2f) },
+                new[] { new Vec3(0, 1.4f, 0), new Vec3(0, 1.4f, 0), new Vec3(0, 1.4f, 0) });
+            HuntPlan plan = Make(room, Level.Easy, 1);
 
             Assert.AreEqual(1, plan.Creatures.Count);
             Assert.IsTrue(plan.CanPlay);

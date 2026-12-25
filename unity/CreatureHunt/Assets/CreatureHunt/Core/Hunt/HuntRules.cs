@@ -13,12 +13,21 @@ namespace CreatureHunt.Core
     /// <summary>Things the game draws for a creature to hide behind or in.</summary>
     public enum PropKind { None, Bush, Log, Box }
 
+    public static class HuntSettings
+    {
+        /// <summary>
+        /// Lets creatures use what the iPad calls a table, a seat or a wall: on tables, under tables and seats, and on walls.
+        /// Off until a test on a real iPad has shown that it never calls a stove a table or an oven front a wall.
+        /// </summary>
+        public const bool TableAndWallSpots = false;
+    }
+
     /// <summary>The numbers that make a level easy or hard.</summary>
     public sealed class LevelRules
     {
-        static readonly LevelRules Easy = new LevelRules(3f, 20, true, 1f, Band.Open);
-        static readonly LevelRules Medium = new LevelRules(2f, 60, false, 1f, Band.Open, Band.Tucked);
-        static readonly LevelRules Hard = new LevelRules(1f, 120, false, 0.7f, Band.Open, Band.Tucked, Band.Tricky);
+        static readonly LevelRules Easy = new LevelRules(3f, 20, true, 1f, 1.0f, Band.Open);
+        static readonly LevelRules Medium = new LevelRules(2f, 60, false, 1f, 1.5f, Band.Open, Band.Tucked);
+        static readonly LevelRules Hard = new LevelRules(1f, 120, false, 0.7f, 2.0f, Band.Open, Band.Tucked, Band.Tricky);
 
         /// <summary>Footprints show when a creature is this near.</summary>
         public float FootprintMeters { get; }
@@ -32,12 +41,16 @@ namespace CreatureHunt.Core
         public bool FindsByLooking { get; }
         public float CreatureScale { get; }
 
-        LevelRules(float footprintMeters, double arrowAfterSeconds, bool findsByLooking, float creatureScale, params Band[] bands)
+        /// <summary>Creatures hide at least this far from the child at the start, when there is room.</summary>
+        public float FromSeekerMeters { get; }
+
+        LevelRules(float footprintMeters, double arrowAfterSeconds, bool findsByLooking, float creatureScale, float fromSeekerMeters, params Band[] bands)
         {
             FootprintMeters = footprintMeters;
             ArrowAfterSeconds = arrowAfterSeconds;
             FindsByLooking = findsByLooking;
             CreatureScale = creatureScale;
+            FromSeekerMeters = fromSeekerMeters;
             Bands = bands;
         }
 

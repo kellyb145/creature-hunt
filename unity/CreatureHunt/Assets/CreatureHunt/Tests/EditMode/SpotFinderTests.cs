@@ -17,11 +17,13 @@ namespace CreatureHunt.Tests
 
         static readonly Vec3 Seeker = new Vec3(-0.95f, 1.4f, -1.6f);
 
-        static IReadOnlyList<Spot> SpotsIn(PracticeRoom room) =>
-            SpotFinder.Find(RoomModelTests.ModelOf(room), room.Walk[room.Walk.Count - 1]);
+        // These rooms are tried with tables and walls in use, which is off in the game for now but must be safe when it is on.
+        // SafetyReviewTests and RandomRoomTests cover the game as it is.
+        static IReadOnlyList<Spot> SpotsIn(PracticeRoom room, bool tableAndWallSpots = true) =>
+            SpotFinder.Find(RoomModelTests.ModelOf(room, tableAndWallSpots), room.Walk[room.Walk.Count - 1]);
 
         static IReadOnlyList<Spot> SpotsIn(params RoomSurface[] surfaces) =>
-            SpotFinder.Find(new RoomModel(surfaces, WalkedAlongX(-1f, 1f)), new Vec3(-1, 1.4f, 0));
+            SpotFinder.Find(new RoomModel(surfaces, WalkedAlongX(-1f, 1f), tableAndWallSpots: true), new Vec3(-1, 1.4f, 0));
 
         static SafeArea WalkedAlongX(float from, float to)
         {
@@ -66,12 +68,13 @@ namespace CreatureHunt.Tests
         {
             // Session space starts at the iPad, so the floor is usually about 1.4 m below zero.
             var safe = new SafeArea();
-            safe.AddStep(new Vec3(-0.3f, 0, 0.5f));
+            for (int i = 0; i < 3; i++)
+                safe.AddStep(new Vec3(-0.3f, 0, 0.5f));
             var room = new RoomModel(new[]
             {
                 RoomModelTests.Flat("floor", SurfaceKind.Floor, 0, -1.4f, 0, 4, 4),
                 RoomModelTests.Flat("table", SurfaceKind.Table, 0.5f, -0.4f, 0.5f, 1, 1),
-            }, safe);
+            }, safe, tableAndWallSpots: true);
 
             IReadOnlyList<Spot> spots = SpotFinder.Find(room, new Vec3(0, 0, 0));
 
@@ -181,7 +184,7 @@ namespace CreatureHunt.Tests
             for (int i = 0; i <= 12; i++)
                 safe.AddStep(new Vec3(-1.5f + i * 0.25f, 1.4f, -1.7f));
             RoomSurface table = RoomModelTests.Flat("table", SurfaceKind.Table, 0, 0.7f, 0, 3, 3);
-            var room = new RoomModel(new[] { Floor(6, 6), table }, safe);
+            var room = new RoomModel(new[] { Floor(6, 6), table }, safe, tableAndWallSpots: true);
 
             List<Spot> onTable = SpotFinder.Find(room, new Vec3(0, 1.4f, -1.7f)).Where(spot => spot.On == SurfaceKind.Table).ToList();
 
@@ -395,7 +398,7 @@ namespace CreatureHunt.Tests
             PracticeRoom room = PracticeRooms.LivingRoom();
             foreach (Vec3 seeker in new[] { room.Walk[0], room.Walk[room.Walk.Count / 2] })
             {
-                List<Spot> corners = SpotFinder.Find(RoomModelTests.ModelOf(room), seeker)
+                List<Spot> corners = SpotFinder.Find(RoomModelTests.ModelOf(room, tableAndWallSpots: true), seeker)
                     .Where(spot => spot.Band == Band.Tricky && spot.On == SurfaceKind.Floor && !spot.InsideProp).ToList();
 
                 Assert.IsNotEmpty(corners);

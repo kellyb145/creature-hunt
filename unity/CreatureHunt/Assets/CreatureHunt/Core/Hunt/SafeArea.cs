@@ -8,15 +8,19 @@ namespace CreatureHunt.Core
     {
         public const float Reach = 1.0f;
         const float StepLength = 0.25f;
-        const float Jump = 1.0f;
-        const float SteadyWithin = 0.5f;
+
+        // Farther than anyone walks between two readings, which come 0.3 s apart.
+        const float Jump = 0.5f;
         const int SteadyReadings = 3;
         const float Cell = 0.1f;
 
         readonly List<Vec3> steps = new List<Vec3>();
         readonly HashSet<(int, int)> cells = new HashSet<(int, int)>();
-        Vec3 jumpedTo;
-        int jumpReadings;
+
+        // Readings in a row that agree with each other but not yet with the walk.
+        readonly List<Vec3> doubtful = new List<Vec3>();
+        Vec3 last;
+        bool jumpedAtTheStart;
 
         public IReadOnlyList<Vec3> Steps => steps;
 
@@ -24,41 +28,40 @@ namespace CreatureHunt.Core
         public float WalkedArea => cells.Count * Cell * Cell;
 
         /// <summary>
-        /// Takes in where the iPad is. A sudden jump is usually the iPad losing its place for a moment, so it is held back
-        /// until three readings in a row agree on it.
+        /// Takes in where the iPad is. The first place, and any place after a sudden jump, counts only once three readings in a
+        /// row agree on it. Gives true when a jump turned out to last: the iPad now measures from somewhere else, so every
+        /// place from before was forgotten, and the surfaces seen before are worth nothing either.
         /// </summary>
-        public void AddStep(Vec3 ipad)
+        public bool AddStep(Vec3 ipad)
         {
             if (!IsFinite(ipad.X) || !IsFinite(ipad.Y) || !IsFinite(ipad.Z))
-                return;
-            if (steps.Count == 0)
+                return false;
+            // Near the walk and near the doubtful readings too: it does not show which of them is right, so the doubt stays.
+            bool isUnclear = doubtful.Count > 0 && IsNear(doubtful[doubtful.Count - 1], ipad);
+            if (steps.Count > 0 && IsNear(last, ipad) && !isUnclear)
             {
+                doubtful.Clear();
                 Keep(ipad);
-                return;
+                return false;
             }
 
-            float moved = Flat.Distance(steps[steps.Count - 1], ipad);
-            if (moved <= Jump)
+            if (doubtful.Count > 0 && !isUnclear)
             {
-                jumpReadings = 0;
-                if (moved >= StepLength)
-                    Keep(ipad);
-                return;
+                doubtful.Clear();
+                jumpedAtTheStart |= steps.Count == 0;
             }
+            doubtful.Add(ipad);
+            if (doubtful.Count < SteadyReadings)
+                return false;
 
-            if (jumpReadings > 0 && Flat.Distance(jumpedTo, ipad) <= SteadyWithin)
-            {
-                jumpReadings++;
-            }
-            else
-            {
-                jumpedTo = ipad;
-                jumpReadings = 1;
-            }
-            if (jumpReadings < SteadyReadings)
-                return;
-            jumpReadings = 0;
-            Keep(ipad);
+            bool jumped = steps.Count > 0 || jumpedAtTheStart;
+            jumpedAtTheStart = false;
+            steps.Clear();
+            cells.Clear();
+            foreach (Vec3 step in doubtful)
+                Keep(step);
+            doubtful.Clear();
+            return jumped;
         }
 
         public bool Contains(Vec3 p)
@@ -86,8 +89,13 @@ namespace CreatureHunt.Core
             return false;
         }
 
+        static bool IsNear(Vec3 a, Vec3 b) => Flat.Distance(a, b) <= Jump && Math.Abs(a.Y - b.Y) <= Jump;
+
         void Keep(Vec3 step)
         {
+            last = step;
+            if (steps.Count > 0 && Flat.Distance(steps[steps.Count - 1], step) < StepLength)
+                return;
             steps.Add(step);
             int reach = (int)Math.Ceiling(Reach / Cell);
             int middleX = (int)Math.Floor(step.X / Cell), middleZ = (int)Math.Floor(step.Z / Cell);
