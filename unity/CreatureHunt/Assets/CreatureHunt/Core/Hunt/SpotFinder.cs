@@ -64,11 +64,12 @@ namespace CreatureHunt.Core
             foreach ((int ix, int iz) in GridNear(room.Safe))
             {
                 float x = ix * Grid, z = iz * Grid;
-                if (!IsSafePlace(room, new Vec3(x, room.FloorY.Value, z)))
+                var p = new Vec3(x, room.FloorY.Value, z);
+                if (!IsSafePlace(room, p) || !(MetersIn(room, p) is float metersIn))
                     continue;
                 AddOnFloor(spots, room, seeker, x, z, (ix + iz) % 2 == 0 ? PropKind.Bush : PropKind.Log);
-                AddUnderFurniture(spots, room, seeker, x, z);
-                AddOnTables(spots, room, seeker, x, z);
+                AddUnderFurniture(spots, room, seeker, x, z, metersIn);
+                AddOnTables(spots, room, seeker, x, z, metersIn);
             }
             foreach (RoomSurface wall in room.Walls)
                 AddOnWall(spots, room, wall);
@@ -90,9 +91,47 @@ namespace CreatureHunt.Core
         static bool IsSafePlace(RoomModel room, Vec3 p) =>
             room.Safe.Contains(p)
             && IsClear(room.Lower, p, FromStairsDown)
-            && IsClear(room.Raised.Where(surface => surface.Kind == SurfaceKind.Other), p, FromUnnamedThings)
-            && IsClear(room.Uprights, p, BodyRadius)
-            && room.Safe.CanReach(p, room.Uprights);
+            && IsClear(room.Raised.Where(surface => surface.Kind != SurfaceKind.Table && surface.Kind != SurfaceKind.Seat), p, FromUnnamedThings)
+            && IsClear(room.Uprights, p, BodyRadius);
+
+        // How far in over or under furniture a creature here is, from the side where someone walked: 0 on open floor. Nothing
+        // when nobody could get here without going through a wall or climbing over other furniture.
+        static float? MetersIn(RoomModel room, Vec3 p)
+        {
+            List<RoomSurface> around = room.Raised.Where(surface => Flat.Inside(surface.Outline, p)).ToList();
+            List<RoomSurface> inTheWay = room.Raised.Except(around).ToList();
+            float? best = null;
+            foreach (Vec3 step in room.Safe.Steps)
+            {
+                float distance = Flat.Distance(step, p);
+                if (distance > SafeArea.Reach
+                    || around.Any(surface => Flat.Inside(surface.Outline, step))
+                    || room.Uprights.Any(wall => Flat.Crosses(step, p, wall))
+                    || inTheWay.Any(surface => Flat.GoesOver(step, p, surface.Outline)))
+                    continue;
+                float metersIn = around.Count == 0 ? 0f : LastInside(around, p, step, distance);
+                if (best == null || metersIn < best)
+                    best = metersIn;
+                if (best == 0f)
+                    break;
+            }
+            return best;
+        }
+
+        // Goes from p toward the step in centimeters and gives the last place still over or under one of the surfaces.
+        static float LastInside(List<RoomSurface> around, Vec3 p, Vec3 step, float distance)
+        {
+            const float centimeter = 0.01f;
+            float last = 0f;
+            for (float along = centimeter; along < distance; along += centimeter)
+            {
+                float part = along / distance;
+                var here = new Vec3(p.X + (step.X - p.X) * part, 0, p.Z + (step.Z - p.Z) * part);
+                if (around.Any(surface => Flat.Inside(surface.Outline, here)))
+                    last = along;
+            }
+            return last;
+        }
 
         static bool IsLowEnough(RoomModel room, float baseY) => baseY + CreatureHeight <= room.FloorY.Value + HighestTop + Rounding;
 
@@ -117,27 +156,32 @@ namespace CreatureHunt.Core
         }
 
         // The iPad rarely sees the floor under furniture, so floor right beside it is enough.
-        static void AddUnderFurniture(List<Spot> spots, RoomModel room, Vec3 seeker, float x, float z)
+        static void AddUnderFurniture(List<Spot> spots, RoomModel room, Vec3 seeker, float x, float z, float metersIn)
         {
             float floorY = room.FloorY.Value;
             var p = new Vec3(x, floorY, z);
-            if (!room.Floors.Any(floor => Flat.DistanceTo(floor, p) <= UnderFromFloor))
+            if (metersIn > UnderEdgeMax + Rounding || !room.Floors.Any(floor => Flat.DistanceTo(floor, p) <= UnderFromFloor))
                 return;
             foreach (RoomSurface furniture in room.Tables.Concat(room.Seats))
             {
-                if (furniture.Center.Y - floorY < CreatureHeight + HeadRoom || !IsNearEdge(furniture, p, UnderEdgeMin, UnderEdgeMax))
+                if (furniture.Center.Y - floorY < CreatureHeight + HeadRoom || !IsInside(furniture.Outline, p, UnderEdgeMin))
                     continue;
                 spots.Add(new Spot(Facing(p, seeker), Band.Tucked, SurfaceKind.Floor, PropKind.None, false));
                 return;
             }
         }
 
-        static void AddOnTables(List<Spot> spots, RoomModel room, Vec3 seeker, float x, float z)
+        static void AddOnTables(List<Spot> spots, RoomModel room, Vec3 seeker, float x, float z, float metersIn)
         {
+            // One piece of furniture can be seen as both a seat and a table, so a seat at the same place rules it out.
+            var above = new Vec3(x, 0, z);
+            if (metersIn > TableEdgeMax + Rounding
+                || !IsClear(room.Raised.Where(surface => surface.Kind != SurfaceKind.Table), above, BodyRadius))
+                return;
             foreach (RoomSurface table in room.Tables)
             {
                 var p = new Vec3(x, table.Center.Y, z);
-                if (!room.Raised.Contains(table) || !IsLowEnough(room, p.Y) || !IsNearEdge(table, p, TableEdgeMin, TableEdgeMax))
+                if (!room.Raised.Contains(table) || !IsLowEnough(room, p.Y) || !IsInside(table.Outline, p, TableEdgeMin))
                     continue;
                 spots.Add(new Spot(Facing(p, seeker), Band.Open, SurfaceKind.Table, PropKind.None, false));
                 return;
@@ -172,7 +216,7 @@ namespace CreatureHunt.Core
                         || !IsClear(room.Raised, p, WallFromRaised)
                         || !IsClear(room.Lower, p, FromStairsDown)
                         || !IsClear(room.Uprights.Where(other => other != wall && !IsSameWay(other, wall)), p, BodyRadius)
-                        || !room.Safe.CanReach(p, room.Uprights))
+                        || MetersIn(room, p) == null)
                         continue;
                     spots.Add(new Spot(Turned(p, outX, outZ), Band.Tricky, SurfaceKind.Wall, PropKind.None, false));
                 }
@@ -182,16 +226,13 @@ namespace CreatureHunt.Core
         static bool IsClear(IEnumerable<RoomSurface> things, Vec3 p, float distance)
         {
             foreach (RoomSurface thing in things)
-                if (Flat.DistanceTo(thing, p) < distance - Rounding)
+                if (!(Flat.DistanceTo(thing, p) >= distance - Rounding)) // an unknown distance is not clear
                     return false;
             return true;
         }
 
         static bool IsInside(IReadOnlyList<Vec3> outline, Vec3 p, float margin) =>
             Flat.Inside(outline, p) && Flat.EdgeDistance(outline, p) >= margin - Rounding;
-
-        static bool IsNearEdge(RoomSurface surface, Vec3 p, float min, float max) =>
-            IsInside(surface.Outline, p, min) && Flat.EdgeDistance(surface.Outline, p) <= max + Rounding;
 
         static bool IsInCorner(IEnumerable<RoomSurface> uprights, Vec3 p)
         {

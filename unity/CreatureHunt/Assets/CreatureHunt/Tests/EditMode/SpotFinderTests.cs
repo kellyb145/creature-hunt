@@ -66,7 +66,7 @@ namespace CreatureHunt.Tests
         {
             // Session space starts at the iPad, so the floor is usually about 1.4 m below zero.
             var safe = new SafeArea();
-            safe.AddStep(new Vec3(0, 0, 0));
+            safe.AddStep(new Vec3(-0.3f, 0, 0.5f));
             var room = new RoomModel(new[]
             {
                 RoomModelTests.Flat("floor", SurfaceKind.Floor, 0, -1.4f, 0, 4, 4),
@@ -262,6 +262,149 @@ namespace CreatureHunt.Tests
                     Assert.AreEqual(-1f, z, 0.01f);
                 else if (Math.Abs(p.X + 1) + Math.Abs(p.Z) > 0.1f)
                     Assert.Greater(x * (-1 - p.X) + z * (0 - p.Z), 0f);
+            }
+        }
+
+        static RoomSurface Level(string id, SurfaceKind kind, float y, float minX, float maxX, float minZ, float maxZ) =>
+            RoomModelTests.Flat(id, kind, (minX + maxX) / 2, y, (minZ + maxZ) / 2, maxX - minX, maxZ - minZ);
+
+        static float Z(Spot spot) => spot.Pose.Position.Z;
+
+        [Test]
+        public void A_bigger_floor_down_the_stairs_is_never_used()
+        {
+            IReadOnlyList<Spot> spots = SpotsIn(Level("up", SurfaceKind.Floor, 0, -1.5f, 1.5f, -1.5f, 0.25f),
+                Level("down", SurfaceKind.Floor, -0.6f, -3, 3, 0.5f, 4));
+
+            Assert.IsNotEmpty(spots);
+            Assert.IsTrue(spots.All(spot => spot.Pose.Position.Y > -0.1f && Z(spot) <= 0.001f));
+        }
+
+        [Test]
+        public void With_only_the_lower_floor_seen_there_are_no_spots()
+        {
+            Assert.IsEmpty(SpotsIn(Level("down", SurfaceKind.Floor, -0.6f, -3, 3, 0.25f, 4)));
+        }
+
+        [Test]
+        public void With_only_a_raised_top_seen_there_are_no_spots([Values(SurfaceKind.Other, SurfaceKind.Floor)] SurfaceKind kind)
+        {
+            Assert.IsEmpty(SpotsIn(Level("top", kind, 0.75f, -0.8f, 0.8f, 0.3f, 1.1f),
+                Level("shelf", SurfaceKind.Table, 1.4f, -0.8f, 0.8f, 0.3f, 1.1f)));
+        }
+
+        [Test]
+        public void A_bed_called_floor_is_not_used_nor_the_floor_by_it()
+        {
+            IReadOnlyList<Spot> spots = SpotsIn(Level("floor", SurfaceKind.Floor, 0, -1.5f, 1.5f, -0.9f, 0.3f),
+                Level("bed", SurfaceKind.Floor, 0.6f, -1, 1, 0.5f, 2.5f));
+
+            Assert.IsNotEmpty(spots);
+            Assert.IsTrue(spots.All(spot => spot.Pose.Position.Y < 0.1f && Z(spot) <= 0.001f));
+        }
+
+        [Test]
+        public void A_seat_also_seen_as_a_table_is_not_stood_on()
+        {
+            IReadOnlyList<Spot> spots = SpotsIn(Floor(4, 4), Level("seat", SurfaceKind.Seat, 0.45f, -1, 1, 0.2f, 1),
+                Level("again", SurfaceKind.Table, 0.47f, -0.6f, 0.6f, 0.3f, 0.9f));
+
+            Assert.IsNotEmpty(spots);
+            Assert.IsTrue(spots.All(spot => spot.On == SurfaceKind.Floor));
+        }
+
+        [Test]
+        public void Nothing_hides_in_the_gap_behind_a_sofa()
+        {
+            IReadOnlyList<Spot> spots = SpotsIn(Floor(4, 6), Level("sofa", SurfaceKind.Seat, 0.45f, -2, 2, 0.1f, 0.6f), Wall(0.95f, 4));
+
+            Assert.IsNotEmpty(spots);
+            Assert.IsFalse(spots.Any(spot => Z(spot) > 0.6f));
+        }
+
+        [Test]
+        public void Table_spots_are_near_the_side_someone_walked_on()
+        {
+            // The table stands against a wall, so its far edge is a long reach.
+            List<Spot> onTable = SpotsIn(Floor(6, 4), Level("table", SurfaceKind.Table, 0.74f, -1.5f, 1.5f, 0.1f, 1), Wall(1, 6))
+                .Where(spot => spot.On == SurfaceKind.Table).ToList();
+
+            Assert.IsNotEmpty(onTable);
+            Assert.IsTrue(onTable.All(spot => Z(spot) <= 0.5f + Rounding));
+        }
+
+        [Test]
+        public void One_table_seen_twice_is_measured_from_its_real_edge()
+        {
+            List<Spot> onTable = SpotsIn(Floor(6, 8), Level("table", SurfaceKind.Table, 0.70f, -1.5f, 1.5f, 0.1f, 3),
+                Level("again", SurfaceKind.Table, 0.71f, -1.5f, 1.5f, 0.55f, 3)).Where(spot => spot.On == SurfaceKind.Table).ToList();
+
+            Assert.IsNotEmpty(onTable);
+            Assert.IsTrue(onTable.All(spot => Z(spot) <= 0.5f + Rounding));
+        }
+
+        [Test]
+        public void Nothing_is_under_the_back_of_a_sofa()
+        {
+            List<Spot> spots = SpotsIn(Floor(6, 4), Level("sofa", SurfaceKind.Seat, 0.45f, -1.5f, 1.5f, 0.1f, 0.95f), Wall(1, 6)).ToList();
+            List<Spot> under = spots.Where(spot => Z(spot) > 0.1f && Math.Abs(spot.Pose.Position.X) < 1.5f).ToList();
+
+            Assert.IsNotEmpty(under);
+            Assert.IsTrue(under.All(spot => Z(spot) <= 0.45f + Rounding));
+        }
+
+        [Test]
+        public void A_surface_with_no_outline_still_keeps_creatures_away_and_does_not_crash()
+        {
+            var nothing = new Vec3[0];
+            IReadOnlyList<Spot> spots = SpotsIn(Floor(4, 4),
+                new RoomSurface("wall", SurfaceKind.Wall, new Vec3(0, 1, 5), new Vec3(0, 0, -1), nothing),
+                new RoomSurface("stove", SurfaceKind.Other, new Vec3(0.5f, 0.9f, 0.5f), new Vec3(0, 1, 0), nothing),
+                new RoomSurface("landing", SurfaceKind.Floor, new Vec3(-1, -1, -0.5f), new Vec3(0, 1, 0), nothing));
+
+            Assert.IsNotEmpty(spots);
+            foreach (Spot spot in spots)
+            {
+                Vec3 p = spot.Pose.Position;
+                Assert.GreaterOrEqual(Math.Sqrt(Math.Pow(p.X - 0.5, 2) + Math.Pow(p.Z - 0.5, 2)), 0.5 - Rounding);
+                Assert.GreaterOrEqual(Math.Sqrt(Math.Pow(p.X + 1, 2) + Math.Pow(p.Z + 0.5, 2)), 0.5 - Rounding);
+            }
+        }
+
+        [Test]
+        public void A_thing_at_an_unknown_place_stops_the_hunt()
+        {
+            var lost = new RoomSurface("lost", SurfaceKind.Other, new Vec3(float.NaN, float.NaN, 0), new Vec3(0, 1, 0), new Vec3[0]);
+
+            Assert.IsEmpty(SpotsIn(Floor(4, 4), lost));
+        }
+
+        [Test]
+        public void Open_spots_keep_away_from_the_floors_edge_and_from_things()
+        {
+            List<Spot> open = SpotsIn(Floor(1.8f, 4), Wall(0.9f, 4)).Where(spot => spot.Band == Band.Open).ToList();
+
+            Assert.IsNotEmpty(open);
+            // The floor ends at x = 0.9 and the wall is at z = 0.9.
+            Assert.IsTrue(open.All(spot => Math.Abs(spot.Pose.Position.X) <= 0.75f + Rounding && Z(spot) <= 0.4f + Rounding));
+        }
+
+        [Test]
+        public void Far_corners_are_far_from_the_seeker()
+        {
+            PracticeRoom room = PracticeRooms.LivingRoom();
+            foreach (Vec3 seeker in new[] { room.Walk[0], room.Walk[room.Walk.Count / 2] })
+            {
+                List<Spot> corners = SpotFinder.Find(RoomModelTests.ModelOf(room), seeker)
+                    .Where(spot => spot.Band == Band.Tricky && spot.On == SurfaceKind.Floor && !spot.InsideProp).ToList();
+
+                Assert.IsNotEmpty(corners);
+                foreach (Spot spot in corners)
+                {
+                    Vec3 p = spot.Pose.Position;
+                    Assert.GreaterOrEqual(Math.Sqrt(Math.Pow(p.X - seeker.X, 2) + Math.Pow(p.Z - seeker.Z, 2)), 2.5 - Rounding);
+                    Assert.IsTrue(Math.Abs(p.X) >= 1.5f - Rounding && Math.Abs(p.Z) >= 2f - Rounding);
+                }
             }
         }
     }

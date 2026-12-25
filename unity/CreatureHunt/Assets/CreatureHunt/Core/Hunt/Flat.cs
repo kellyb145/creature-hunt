@@ -42,9 +42,24 @@ namespace CreatureHunt.Core
         /// <summary>True when the straight way from a to b goes through the wall, or touches it.</summary>
         public static bool Crosses(Vec3 a, Vec3 b, RoomSurface wall)
         {
-            if (wall.Outline.Count == 0)
-                return false;
             (Vec3 from, Vec3 to) = Ends(wall);
+            return Meet(a, b, from, to);
+        }
+
+        /// <summary>True when the straight way from a to b goes over a shape, even partly, or touches it.</summary>
+        public static bool GoesOver(Vec3 a, Vec3 b, IReadOnlyList<Vec3> outline)
+        {
+            if (Inside(outline, a) || Inside(outline, b))
+                return true;
+            for (int i = 0; i < outline.Count; i++)
+                if (Meet(a, b, outline[i], outline[(i + 1) % outline.Count]))
+                    return true;
+            return false;
+        }
+
+        // Do the lines a-b and from-to cross or touch?
+        static bool Meet(Vec3 a, Vec3 b, Vec3 from, Vec3 to)
+        {
             double sideA = Side(from, to, a), sideB = Side(from, to, b);
             double sideFrom = Side(a, b, from), sideTo = Side(a, b, to);
             if (sideA * sideB < 0 && sideFrom * sideTo < 0)

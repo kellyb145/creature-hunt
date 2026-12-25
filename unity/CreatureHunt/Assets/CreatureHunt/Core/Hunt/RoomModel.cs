@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 
@@ -9,7 +10,8 @@ namespace CreatureHunt.Core
         const float SameHeight = 0.10f;
         const float RaisedBy = 0.15f;
         const float SmallestUnnamedFloor = 1.0f;
-        const float FloorBelowIpad = 0.5f;
+        const float IpadAboveFloorMin = 1.0f, IpadAboveFloorMax = 1.8f;
+        const float BesideWalk = 0.5f;
         const float TallUpright = 1.0f;
 
         public float? FloorY { get; }
@@ -41,28 +43,43 @@ namespace CreatureHunt.Core
             Uprights = surfaces.Where(surface => surface.Kind == SurfaceKind.Wall
                 || surface.Kind == SurfaceKind.Other && surface.IsUpright && Height(surface) >= TallUpright).ToList();
 
-            // Without a label the lowest large surface is taken as the floor. Once one is labeled, unnamed ones never are.
-            RoomSurface floor = ups.Where(surface => surface.Kind == SurfaceKind.Floor)
-                .OrderByDescending(surface => surface.Area).FirstOrDefault() ?? LikelyFloor(ups, safe);
+            RoomSurface floor = FindFloor(ups, safe);
             FloorY = floor?.Center.Y;
             Floors = floor == null
                 ? new List<RoomSurface>()
-                : ups.Where(surface => surface.Kind == floor.Kind && Above(floor, surface) <= SameHeight
-                    && Above(floor, surface) >= -SameHeight).ToList();
-            Raised = floor == null ? ups : ups.Where(surface => Above(floor, surface) > RaisedBy).ToList();
+                : ups.Where(surface => surface.Kind == floor.Kind && IsLevelWith(floor, surface)).ToList();
+            // Written as "not low" so that a surface at an unknown height counts as raised.
+            Raised = floor == null ? ups : ups.Where(surface => !(Above(floor, surface) <= RaisedBy)).ToList();
             Lower = floor == null
                 ? new List<RoomSurface>()
                 : ups.Where(surface => Above(floor, surface) < -RaisedBy).ToList();
         }
 
-        static RoomSurface LikelyFloor(IEnumerable<RoomSurface> ups, SafeArea safe)
+        // The floor is what the grown-up walked on: under the walk, and as far below the iPad as a standing person holds it.
+        // The label or the size alone is not enough: a bed can be called floor, and a landing can be bigger than the room.
+        static RoomSurface FindFloor(List<RoomSurface> ups, SafeArea safe)
         {
             if (safe.Steps.Count == 0)
                 return null;
             float ipad = safe.Steps.Average(step => step.Y);
-            return ups.Where(surface => surface.Kind == SurfaceKind.Other && surface.Area >= SmallestUnnamedFloor
-                && ipad - surface.Center.Y >= FloorBelowIpad).OrderBy(surface => surface.Center.Y).FirstOrDefault();
+            List<RoomSurface> likely = ups.Where(surface => surface.Kind == SurfaceKind.Floor
+                    || surface.Kind == SurfaceKind.Other && surface.Area >= SmallestUnnamedFloor)
+                .Where(surface => ipad - surface.Center.Y >= IpadAboveFloorMin && ipad - surface.Center.Y <= IpadAboveFloorMax).ToList();
+
+            int StepsWithin(RoomSurface floor, float distance)
+            {
+                List<RoomSurface> level = likely.Where(surface => IsLevelWith(floor, surface)).ToList();
+                return safe.Steps.Count(step => level.Any(surface => Flat.DistanceTo(surface, step) <= distance));
+            }
+
+            return likely.Where(surface => StepsWithin(surface, BesideWalk) > 0)
+                .OrderByDescending(surface => StepsWithin(surface, 0))
+                .ThenByDescending(surface => StepsWithin(surface, BesideWalk))
+                .ThenBy(surface => surface.Kind == SurfaceKind.Floor ? 0 : 1)
+                .ThenByDescending(surface => surface.Area).FirstOrDefault();
         }
+
+        static bool IsLevelWith(RoomSurface floor, RoomSurface surface) => Math.Abs(Above(floor, surface)) <= SameHeight;
 
         static float Above(RoomSurface floor, RoomSurface surface) => surface.Center.Y - floor.Center.Y;
 

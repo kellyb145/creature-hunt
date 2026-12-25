@@ -23,12 +23,15 @@ namespace CreatureHunt.Core
             Kind = kind;
             Center = center;
             Normal = normal;
-            Outline = outline.ToArray();
+            // A surface with no usable outline still stands somewhere, so it counts as the single place at its center.
+            Outline = outline.Count > 0 && outline.All(IsFinite) ? outline.ToArray() : new[] { center };
             Area = AreaOf(Outline);
         }
 
         public bool IsUp => Normal.Y > 0.9f;
         public bool IsUpright => Math.Abs(Normal.Y) <= 0.2f;
+
+        static bool IsFinite(Vec3 p) => !float.IsNaN(p.X + p.Y + p.Z) && !float.IsInfinity(p.X + p.Y + p.Z);
 
         // Newell's method: works for a flat shape at any angle.
         static float AreaOf(IReadOnlyList<Vec3> outline)
