@@ -65,6 +65,7 @@ namespace CreatureHunt.Pretend
                 yield return PlayRoom(i);
             yield return PlayWithMouse();
             yield return TryControls();
+            yield return new PretendGallery(director.Factory, SavePicture, Check).Run();
             Debug.Log(failed ? "SHOTS FAILED" : "SHOTS DONE");
             Application.Quit(failed ? 1 : 0);
         }
@@ -112,6 +113,7 @@ namespace CreatureHunt.Pretend
             fromAbove = false;
             Check(Game.Round == null, name + ": creatures were there before the area was approved");
             yield return Until(() => Game.Phase == GamePhase.Hunting, name + ": the hunt did not start");
+            Check(Game.Round.Creatures.All(creature => Species.InHunt.Contains(creature.Species)), name + ": a stand-in is hidden");
             yield return Save(name + "-2-hunt");
             fromAbove = true;
             yield return Save(name + "-3-from-above");
@@ -171,6 +173,7 @@ namespace CreatureHunt.Pretend
             yield return Touch(Middle(director.ApproveButton), 2.2f);
             Check(Game.Phase == GamePhase.Hunting, name + ": holding the approve button did nothing");
 
+            yield return LoseTrackingForAMoment(name);
             for (int tries = 0; Game.Phase == GamePhase.Hunting && tries < 20; tries++)
             {
                 yield return Until(() => robot.StandsBy != 0, name + ": the robot reached no creature");
@@ -191,6 +194,20 @@ namespace CreatureHunt.Pretend
             Check(Game.Phase == GamePhase.Hunting, name + ": play again did nothing");
             yield return Save(name + "-2-played-again");
             robot = null;
+        }
+
+        // The creatures disappear while the iPad does not know its place, and the very same ones come back.
+        IEnumerator LoseTrackingForAMoment(string name)
+        {
+            CreatureView[] before = director.Views.ToArray();
+            Check(before.Length > 0 && before.All(view => view.isActiveAndEnabled), name + ": no creatures to be seen");
+            room.TrackingLost = true;
+            yield return new WaitForSeconds(0.5f);
+            Check(director.Views.All(view => !view.gameObject.activeSelf), name + ": creatures are shown while tracking is lost");
+            room.TrackingLost = false;
+            yield return new WaitForSeconds(0.2f);
+            Check(Game.Phase == GamePhase.Hunting && before.SequenceEqual(director.Views) && before.All(view => view.isActiveAndEnabled),
+                name + ": the creatures were made again, or did not come back");
         }
 
         // There is no test screen on the PC, so all that can be seen is that it was asked for.
@@ -302,13 +319,17 @@ namespace CreatureHunt.Pretend
             Debug.LogError("SHOTS: " + otherwise);
         }
 
+        void SavePicture(Texture2D picture, string name)
+        {
+            File.WriteAllBytes(Path.Combine(folder, name + ".png"), picture.EncodeToPNG());
+            Destroy(picture);
+        }
+
         IEnumerator Save(string name)
         {
             yield return null;
             yield return new WaitForEndOfFrame();
-            Texture2D picture = ScreenCapture.CaptureScreenshotAsTexture();
-            File.WriteAllBytes(Path.Combine(folder, name + ".png"), picture.EncodeToPNG());
-            Destroy(picture);
+            SavePicture(ScreenCapture.CaptureScreenshotAsTexture(), name);
         }
     }
 }

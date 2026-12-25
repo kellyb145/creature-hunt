@@ -3,13 +3,170 @@ using UnityEngine;
 
 namespace CreatureHunt.Game
 {
-    /// <summary>Collects boxes with rounded edges into one mesh, with the colors in its corners. Drawn with Soft.shader.</summary>
+    /// <summary>
+    /// Collects simple shapes into one mesh for Soft.shader: the color in each corner, and how shiny it is in the color's alpha.
+    /// An alpha of 0 is a soft shadow on the floor, and red then says how dark it is.
+    /// </summary>
     public sealed class SoftMesh
     {
         readonly List<Vector3> vertices = new List<Vector3>();
         readonly List<Vector3> normals = new List<Vector3>();
         readonly List<Color32> colors = new List<Color32>();
         readonly List<int> triangles = new List<int>();
+        readonly List<BoneWeight> weights = new List<BoneWeight>();
+
+        const byte DullestAlpha = 10;
+
+        /// <summary>How shiny the next shape is, from 0 (a wall) through 0.28 (soft clay) to 1 (an eye).</summary>
+        public float Gloss { get; set; }
+
+        /// <summary>The number of the moving part that the next shape belongs to. Only for ToMovingMesh.</summary>
+        public int Bone { get; set; }
+
+        /// <summary>The size of everything so far.</summary>
+        public Bounds Bounds
+        {
+            get
+            {
+                var bounds = new Bounds(vertices[0], Vector3.zero);
+                foreach (Vector3 vertex in vertices)
+                    bounds.Encapsulate(vertex);
+                return bounds;
+            }
+        }
+
+        /// <summary>The color as it is stored for something this shiny.</summary>
+        public static Color32 Painted(Color32 color, float gloss) =>
+            new Color32(color.r, color.g, color.b, (byte)Mathf.Max(DullestAlpha, Mathf.RoundToInt(gloss * 255)));
+
+        void AddPoint(Vector3 point, Vector3 normal, Color32 stored)
+        {
+            vertices.Add(point);
+            normals.Add(normal);
+            colors.Add(stored);
+            weights.Add(new BoneWeight { boneIndex0 = Bone, weight0 = 1 });
+        }
+
+        public void AddShape(Vector3[] points, Vector3[] normalsOfPoints, Color32[] colorsOfPoints, int[] corners)
+        {
+            int start = vertices.Count;
+            for (int i = 0; i < points.Length; i++)
+                AddPoint(points[i], normalsOfPoints[i], Painted(colorsOfPoints[i], Gloss));
+            foreach (int corner in corners)
+                triangles.Add(start + corner);
+        }
+
+        /// <summary>
+        /// Adds a ball of 80 triangles that is one color at the bottom and another at the top. Bumps above 0 push its points in
+        /// and out, like leaves.
+        /// </summary>
+        public void AddBall(Vector3 center, Vector3 radius, Color32 low, Color32 high, float bumps = 0, bool isSimple = false)
+        {
+            var points = new List<Vector3>();
+            float g = (1 + Mathf.Sqrt(5)) / 2;
+            foreach ((float x, float y, float z) in new[]
+                { (-1f, g, 0f), (1f, g, 0f), (-1f, -g, 0f), (1f, -g, 0f), (0f, -1f, g), (0f, 1f, g), (0f, -1f, -g), (0f, 1f, -g), (g, 0f, -1f), (g, 0f, 1f), (-g, 0f, -1f), (-g, 0f, 1f) })
+                points.Add(new Vector3(x, y, z).normalized);
+            int[] faces = { 0, 11, 5, 0, 5, 1, 0, 1, 7, 0, 7, 10, 0, 10, 11, 1, 5, 9, 5, 11, 4, 11, 10, 2, 10, 7, 6, 7, 1, 8,
+                3, 9, 4, 3, 4, 2, 3, 2, 6, 3, 6, 8, 3, 8, 9, 4, 9, 5, 2, 4, 11, 6, 2, 10, 8, 6, 7, 9, 8, 1 };
+            if (!isSimple)
+                faces = Finer(points, faces);
+
+            int start = vertices.Count;
+            for (int i = 0; i < points.Count; i++)
+            {
+                Vector3 way = points[i];
+                float size = 1 + bumps * Mathf.Sin(i * 2.4f + center.x * 40);
+                Vector3 normal = new Vector3(way.x / radius.x, way.y / radius.y, way.z / radius.z).normalized;
+                AddPoint(center + Vector3.Scale(way, radius) * size, normal, Painted(Color32.Lerp(low, high, way.y * 0.5f + 0.5f), Gloss));
+            }
+            for (int i = 0; i < faces.Length; i += 3)
+                AddTriangle(center, start + faces[i], start + faces[i + 1], start + faces[i + 2]);
+        }
+
+        // Cuts each triangle into four and puts the new points on the ball.
+        static int[] Finer(List<Vector3> points, int[] faces)
+        {
+            var middles = new Dictionary<(int, int), int>();
+            int Middle(int a, int b)
+            {
+                (int, int) key = (Mathf.Min(a, b), Mathf.Max(a, b));
+                if (!middles.TryGetValue(key, out int middle))
+                {
+                    middles[key] = middle = points.Count;
+                    points.Add((points[a] + points[b]).normalized);
+                }
+                return middle;
+            }
+            var finer = new List<int>();
+            for (int i = 0; i < faces.Length; i += 3)
+            {
+                int a = faces[i], b = faces[i + 1], c = faces[i + 2], ab = Middle(a, b), bc = Middle(b, c), ca = Middle(c, a);
+                finer.AddRange(new[] { a, ab, ca, b, bc, ab, c, ca, bc, ab, bc, ca });
+            }
+            return finer.ToArray();
+        }
+
+        /// <summary>Adds a round bar from one point to another, with ends of another color. It has 4 triangles for each side.</summary>
+        public void AddBar(Vector3 from, Vector3 to, float radius, int sides, Color32 low, Color32 high, Color32 ends)
+        {
+            Quaternion turn = Quaternion.LookRotation(to - from, Mathf.Abs((to - from).normalized.y) > 0.9f ? Vector3.forward : Vector3.up);
+            Vector3 middle = (from + to) / 2, along = (to - from).normalized;
+            int start = vertices.Count;
+            for (int i = 0; i < sides; i++)
+            {
+                float angle = i * 2 * Mathf.PI / sides;
+                Vector3 way = turn * new Vector3(Mathf.Cos(angle), Mathf.Sin(angle), 0);
+                Color32 side = Painted(Color32.Lerp(low, high, way.y * 0.5f + 0.5f), Gloss), end = Painted(ends, Gloss);
+                AddPoint(from + way * radius, way, side);
+                AddPoint(to + way * radius, way, side);
+                AddPoint(from + way * radius, -along, end);
+                AddPoint(to + way * radius, along, end);
+            }
+            int At(int side, int which) => start + side % sides * 4 + which;
+            for (int i = 0; i < sides; i++)
+                AddQuad(middle, At(i, 0), At(i + 1, 0), At(i + 1, 1), At(i, 1));
+            for (int i = 1; i + 1 < sides; i++)
+            {
+                AddTriangle(middle, At(0, 2), At(i, 2), At(i + 1, 2));
+                AddTriangle(middle, At(0, 3), At(i, 3), At(i + 1, 3));
+            }
+        }
+
+        /// <summary>Adds a soft shadow just above the floor: 36 triangles.</summary>
+        public void AddShadow(Vector3 center, float radiusX, float radiusZ)
+        {
+            const int sides = 12;
+            const float aboveFloor = 0.002f;
+            center.y += aboveFloor;
+            int start = vertices.Count;
+            AddPoint(center, Vector3.up, new Color32(128, 0, 0, 0));
+            for (int i = 0; i < sides * 2; i++)
+            {
+                float angle = i / 2 * 2 * Mathf.PI / sides, away = i % 2 == 0 ? 0.55f : 1;
+                AddPoint(center + new Vector3(Mathf.Cos(angle) * radiusX, 0, Mathf.Sin(angle) * radiusZ) * away, Vector3.up,
+                    new Color32((byte)(i % 2 == 0 ? 43 : 0), 0, 0, 0));
+            }
+            int At(int side, int ring) => start + 1 + side % sides * 2 + ring;
+            Vector3 below = center + Vector3.down;
+            for (int i = 0; i < sides; i++)
+            {
+                AddTriangle(below, start, At(i, 0), At(i + 1, 0));
+                AddQuad(below, At(i, 0), At(i + 1, 0), At(i + 1, 1), At(i, 1));
+            }
+        }
+
+        /// <summary>A mesh whose parts move by themselves, each about its own point.</summary>
+        public Mesh ToMovingMesh(string name, Vector3[] pivots)
+        {
+            Mesh mesh = ToMesh(name);
+            mesh.boneWeights = weights.ToArray();
+            var rest = new Matrix4x4[pivots.Length];
+            for (int i = 0; i < pivots.Length; i++)
+                rest[i] = Matrix4x4.Translate(-pivots[i]);
+            mesh.bindposes = rest;
+            return mesh;
+        }
 
         /// <summary>Adds a box: 44 triangles, or 12 when it is not rounded.</summary>
         public void AddBox(Vector3 center, Vector3 size, float round, Color32 color, Quaternion turn = default)
@@ -30,9 +187,7 @@ namespace CreatureHunt.Game
                     point[axis] = sign[axis] * half[axis];
                     Vector3 normal = Vector3.zero;
                     normal[axis] = sign[axis];
-                    vertices.Add(center + turn * point);
-                    normals.Add(turn * normal);
-                    colors.Add(color);
+                    AddPoint(center + turn * point, turn * normal, Painted(color, Gloss));
                 }
             }
 
@@ -97,7 +252,7 @@ namespace CreatureHunt.Game
         void AddTriangle(Vector3 center, int a, int b, int c)
         {
             Vector3 face = Vector3.Cross(vertices[b] - vertices[a], vertices[c] - vertices[a]);
-            bool outward = Vector3.Dot(face, vertices[a] + vertices[b] + vertices[c] - 3 * center) > 0;
+            bool outward = Vector3.Dot(face, vertices[a] - center + (vertices[b] - center) + (vertices[c] - center)) > 0;
             triangles.Add(a);
             triangles.Add(outward ? b : c);
             triangles.Add(outward ? c : b);

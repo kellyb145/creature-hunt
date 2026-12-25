@@ -132,7 +132,7 @@ namespace CreatureHunt.Editor
 
         // Unity leaves out engine classes no script names. CreatePrimitive(Sphere) needs SphereCollider, and without it
         // the creature may never appear on the iPad, though the export reports success.
-        static readonly string[] NeededEngineClasses = { "SphereCollider", "MeshFilter", "MeshRenderer" };
+        static readonly string[] NeededEngineClasses = { "SphereCollider", "MeshFilter", "MeshRenderer", "SkinnedMeshRenderer" };
 
         static void RequireEngineClassesIn(string output)
         {

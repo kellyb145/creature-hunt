@@ -32,6 +32,7 @@ namespace CreatureHunt.Editor
             BareSceneBuilder.Wire(room, ("session", session), ("origin", origin), ("planes", origin.GetComponent<ARPlaneManager>()),
                 ("cameraManager", origin.Camera.GetComponent<ARCameraManager>()));
             BareSceneBuilder.Wire(director, ("roomSource", room), ("canvas", canvas), ("creatureMaterial", PretendSceneBuilder.SoftMaterial()));
+            BareSceneBuilder.WireList(director, "creatureModels", CreatureImporter.LoadAll());
             AddTestScreenDoor(canvas, director, buildSha);
 
             Directory.CreateDirectory(Path.GetDirectoryName(ScenePath)!);

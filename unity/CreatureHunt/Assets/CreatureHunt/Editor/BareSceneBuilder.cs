@@ -151,5 +151,16 @@ namespace CreatureHunt.Editor
             }
             serialized.ApplyModifiedPropertiesWithoutUndo();
         }
+
+        internal static void WireList(Object target, string field, Object[] values)
+        {
+            var serialized = new SerializedObject(target);
+            SerializedProperty property = serialized.FindProperty(field)
+                ?? throw new System.InvalidOperationException($"{target.GetType().Name} has no field '{field}'.");
+            property.arraySize = values.Length;
+            for (int i = 0; i < values.Length; i++)
+                property.GetArrayElementAtIndex(i).objectReferenceValue = values[i];
+            serialized.ApplyModifiedPropertiesWithoutUndo();
+        }
     }
 }

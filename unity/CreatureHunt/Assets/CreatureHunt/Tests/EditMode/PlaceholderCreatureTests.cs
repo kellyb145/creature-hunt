@@ -12,23 +12,20 @@ namespace CreatureHunt.Tests
         // The nine that are hunted have real models: see CreatureLookTests.
         static readonly IReadOnlyList<string> AllSpecies = Species.All.Except(Species.InHunt).ToArray();
 
-        readonly List<GameObject> made = new List<GameObject>();
+        readonly List<Mesh> made = new List<Mesh>();
 
         Mesh MeshOf(string species)
         {
-            GameObject creature = PlaceholderCreature.Build(species);
-            made.Add(creature);
-            return creature.GetComponent<MeshFilter>().sharedMesh;
+            Mesh mesh = PlaceholderCreature.MakeMesh(species);
+            made.Add(mesh);
+            return mesh;
         }
 
         [TearDown]
         public void Clean()
         {
-            foreach (GameObject creature in made)
-            {
-                Object.DestroyImmediate(creature.GetComponent<MeshFilter>().sharedMesh);
-                Object.DestroyImmediate(creature);
-            }
+            foreach (Mesh mesh in made)
+                Object.DestroyImmediate(mesh);
             made.Clear();
         }
 
@@ -89,7 +86,7 @@ namespace CreatureHunt.Tests
         [Test]
         public void An_unknown_species_is_an_error()
         {
-            Assert.Throws<System.ArgumentException>(() => PlaceholderCreature.Build("dragon"));
+            Assert.Throws<System.ArgumentException>(() => PlaceholderCreature.MakeMesh("dragon"));
         }
     }
 }

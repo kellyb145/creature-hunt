@@ -14,7 +14,7 @@ namespace CreatureHunt.Pretend
     [DefaultExecutionOrder(-50)]
     public sealed class PretendRoom : MonoBehaviour, IRoomSource
     {
-        static readonly Color32 Unseen = new Color32(105, 105, 110, 255);
+        static readonly Color32 Unseen = SoftMesh.Painted(new Color32(105, 105, 110, 255), 0);
 
         [SerializeField] Camera roomCamera;
         [SerializeField] Material material;
@@ -101,6 +101,8 @@ namespace CreatureHunt.Pretend
             piece.transform.SetParent(transform, false);
             piece.GetComponent<MeshFilter>().sharedMesh = mesh;
             piece.GetComponent<MeshRenderer>().sharedMaterial = material;
+            // Drawn first, as the iPad's camera picture is, so that soft shadows lie on top of it.
+            piece.GetComponent<MeshRenderer>().sortingOrder = -1;
             pieces.Add(piece);
             drawn[surface] = (mesh, mesh.colors32);
         }

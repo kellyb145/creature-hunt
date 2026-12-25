@@ -49,20 +49,17 @@ namespace CreatureHunt.Game
             ["horse"] = new Look { Coat = C(165, 90, 45), Second = C(60, 40, 30), Nose = C(210, 160, 120), Dark = C(60, 40, 30), Ears = Ears.Small, Neck = 0.25f, Mane = true },
         };
 
-        public static GameObject Build(string species)
+        public static Mesh MakeMesh(string species)
         {
             if (!Looks.TryGetValue(species, out Look look))
                 throw new ArgumentException($"There is no creature called '{species}'.", nameof(species));
-
-            var creature = new GameObject(species, typeof(MeshFilter), typeof(MeshRenderer));
-            creature.GetComponent<MeshFilter>().sharedMesh = MakeMesh(species, look);
-            return creature;
+            return MakeMesh(species, look);
         }
 
         // Sizes are in rough units; the whole animal is scaled to its height at the end.
         static Mesh MakeMesh(string species, Look look)
         {
-            var mesh = new SoftMesh();
+            var mesh = new SoftMesh { Gloss = 0.28f };
             foreach (float x in new[] { -0.15f, 0.15f })
                 foreach (float z in new[] { -0.24f, 0.24f })
                 {

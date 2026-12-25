@@ -26,6 +26,7 @@ namespace CreatureHunt.Game
         [SerializeField] MonoBehaviour roomSource;
         [SerializeField] Canvas canvas;
         [SerializeField] Material creatureMaterial;
+        [SerializeField] CreatureModel[] creatureModels;
 
         readonly List<CreatureView> views = new List<CreatureView>();
         readonly List<RaycastResult> overButtons = new List<RaycastResult>();
@@ -34,6 +35,7 @@ namespace CreatureHunt.Game
         GameSounds sounds;
         double scanSafeAt = double.PositiveInfinity;
         bool saidScanDone;
+        CreatureFactory factory;
         HuntRound shown;
         RoomModel areaShown;
         AreaView area;
@@ -50,6 +52,8 @@ namespace CreatureHunt.Game
         Text words;
 
         public HuntGame Game { get; private set; }
+        internal CreatureFactory Factory => factory;
+        internal IReadOnlyList<CreatureView> Views => views;
 
         public RectTransform MainButton => (RectTransform)main.transform;
         public RectTransform LevelButton => (RectTransform)level.transform;
@@ -70,6 +74,7 @@ namespace CreatureHunt.Game
         {
             source = roomSource as IRoomSource
                 ?? throw new InvalidOperationException("The hunt's room source is missing or is not an IRoomSource.");
+            factory = new CreatureFactory(creatureModels, creatureMaterial);
             NewGame(Environment.TickCount);
 #if UNITY_IOS && !UNITY_EDITOR
             voice = new VoiceQueue(new IosVoice());
@@ -133,6 +138,8 @@ namespace CreatureHunt.Game
 
         // The iPad's voice would go on in the next scene.
         void OnDisable() => voice?.Silence();
+
+        void OnDestroy() => factory?.Dispose();
 
         void Tell(VoiceLine line, Sound sound, string species = "")
         {
@@ -230,20 +237,24 @@ namespace CreatureHunt.Game
                         break;
                     case CueKind.Found:
                         if (view != null)
-                            view.Hop();
+                            view.PlayFound();
                         Tell(VoiceLine.Found, Sound.Found, species);
                         caption = VoiceLines.Text(VoiceLine.Found, species);
                         break;
                     case CueKind.TrickAgain:
                         if (view != null)
-                            view.Hop();
+                            view.PlayTrick();
                         sounds.Play(Sound.Giggle);
                         break;
                     case CueKind.TooFar:
+                        if (view != null)
+                            view.PlayTooFar();
                         Tell(VoiceLine.ComeCloser, Sound.Tap);
                         caption = VoiceLines.Text(VoiceLine.ComeCloser);
                         break;
                     case CueKind.Party:
+                        foreach (CreatureView dancer in views)
+                            dancer.PlayDance();
                         Tell(VoiceLine.Party, Sound.Party);
                         caption += " You found them all!";
                         break;
@@ -251,13 +262,20 @@ namespace CreatureHunt.Game
             }
         }
 
-        // While the iPad does not know its place, nothing is drawn: it would stand somewhere else in the real room.
+        // While the iPad does not know its place, nothing is drawn: it would stand somewhere else in the real room. The
+        // creatures of a round are made once, when it starts, and only hidden meanwhile.
         void ShowRound()
         {
-            HuntRound round = Game.ShowsCreatures ? Game.Round : null;
-            if (shown == round)
-                return;
-            shown = round;
+            if (shown != Game.Round)
+                MakeViews();
+            foreach (CreatureView view in views)
+                if (view.gameObject.activeSelf != Game.ShowsCreatures)
+                    view.gameObject.SetActive(Game.ShowsCreatures);
+        }
+
+        void MakeViews()
+        {
+            shown = Game.Round;
             foreach (CreatureView view in views)
                 Destroy(view.gameObject);
             views.Clear();
@@ -265,7 +283,7 @@ namespace CreatureHunt.Game
                 return;
             foreach (HiddenCreature creature in shown.Creatures)
             {
-                CreatureView view = CreatureView.Make(source.Space, creatureMaterial);
+                CreatureView view = CreatureView.Make(source.Space, factory);
                 view.Show(creature);
                 views.Add(view);
             }
