@@ -23,7 +23,6 @@ namespace CreatureHunt.Pretend
         readonly HuntGame game;
         readonly PracticeRoom room;
         readonly bool taps;
-        readonly bool pressesButtons;
         readonly bool followsHints;
         Vec3 position;
         Vec3 facing = new Vec3(0, 0, 1);
@@ -38,6 +37,9 @@ namespace CreatureHunt.Pretend
 
         public SeekerLook Look { get; private set; }
 
+        /// <summary>False while somebody else presses the buttons.</summary>
+        public bool PressesButtons { get; set; }
+
         /// <summary>True once it has walked the whole path.</summary>
         public bool HasSeenRoom => roundsOfRoom > 0;
 
@@ -45,7 +47,7 @@ namespace CreatureHunt.Pretend
         public int StandsBy => double.IsNaN(arrivedAt) || !double.IsNaN(watchUntil) ? 0 : target;
 
         /// <param name="followsHints">
-        /// It does not know where the creatures are. It stands still until the arrow or footprints show, goes where they
+        /// It does not know where the creatures are. It stands still until the arrow or the ring shows, goes where they
         /// lead, and taps only what is close in front of it.
         /// </param>
         public RobotPlayer(HuntGame game, PracticeRoom room, bool taps = true, bool pressesButtons = true, bool followsHints = false)
@@ -54,7 +56,7 @@ namespace CreatureHunt.Pretend
             this.game = game;
             this.room = room;
             this.taps = taps;
-            this.pressesButtons = pressesButtons;
+            PressesButtons = pressesButtons;
             position = room.Walk[0];
             Look = new SeekerLook(position, new Vec3(0, 0, 1), true);
         }
@@ -67,13 +69,13 @@ namespace CreatureHunt.Pretend
             switch (game.Phase)
             {
                 case GamePhase.Start:
-                    if (pressesButtons)
+                    if (PressesButtons)
                         game.AskToScan();
                     break;
                 case GamePhase.AskingGrownUp:
                     if (double.IsNaN(askedSince))
                         askedSince = now;
-                    if (!pressesButtons || now - askedSince < SecondsToHold)
+                    if (!PressesButtons || now - askedSince < SecondsToHold)
                         break;
                     askedSince = double.NaN;
                     game.StartScan();
@@ -82,7 +84,7 @@ namespace CreatureHunt.Pretend
                     Scan(now, step);
                     break;
                 case GamePhase.Approving:
-                    if (!pressesButtons)
+                    if (!PressesButtons)
                         break;
                     if (!game.IsSumRight)
                         game.Solve();
@@ -114,7 +116,7 @@ namespace CreatureHunt.Pretend
             // From nearly level to nearly at its own feet.
             float down = -1.3f + (float)Math.Cos(turn * 0.7);
             Look = new SeekerLook(position, new Vec3((float)Math.Sin(turn), down, (float)Math.Cos(turn)), true);
-            if (pressesButtons && HasSeenRoom && game.CanFinishScan)
+            if (PressesButtons && HasSeenRoom && game.CanFinishScan)
                 game.FinishScan();
         }
 
@@ -169,7 +171,16 @@ namespace CreatureHunt.Pretend
                 return;
             }
             arrivedAt = double.NaN;
-            if (hints.ShowArrow)
+            if (hints.ShowRing)
+            {
+                // It sees the creature in the ring, and goes straight to it.
+                Vec3 p = game.Round.Creatures.First(c => c.Id == hints.TargetId).Pose.Position;
+                double angle = Math.Atan2(p.X - position.X, p.Z - position.Z);
+                facing = new Vec3((float)Math.Sin(angle), 0, (float)Math.Cos(angle));
+                if (seen == null)
+                    WalkTo(new Vec3(p.X, position.Y, p.Z), step);
+            }
+            else if (hints.ShowArrow)
             {
                 double angle = Math.Atan2(facing.X, facing.Z) + hints.ArrowDegrees * Math.PI / 180;
                 facing = new Vec3((float)Math.Sin(angle), 0, (float)Math.Cos(angle));

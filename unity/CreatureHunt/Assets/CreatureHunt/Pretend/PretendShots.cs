@@ -176,7 +176,7 @@ namespace CreatureHunt.Pretend
             yield return Until(() => Game.IsScanGood, name + ": the scan was never good");
             yield return new WaitForSeconds(0.5f);
             yield return Save(name + "5-scan-good");
-            robot = new RobotPlayer(Game, practice, pressesButtons: false);
+            robot.PressesButtons = false;
             Game.FinishScan();
             yield return new WaitForSeconds(0.6f);
             yield return Save(name + "6-approve");
@@ -191,7 +191,7 @@ namespace CreatureHunt.Pretend
             Game.Solve();
             yield return new WaitForSeconds(0.6f);
             yield return Save(name + "6d-approve-right");
-            robot = new RobotPlayer(Game, practice, taps: true);
+            robot.PressesButtons = true;
             yield return Until(() => Game.Approved > 0.4f, name + ": nobody approved");
             yield return Save(name + "7-approve-held");
             yield return Until(() => Game.Phase == GamePhase.Hunting, name + ": no hunt");
