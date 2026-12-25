@@ -209,6 +209,19 @@ namespace CreatureHunt.Tests
             Assert.IsEmpty(Places(new RoomSurface("floor", SurfaceKind.Floor, new Vec3(0, 0, 0), new Vec3(0, 1, 0), new Vec3[0])));
         }
 
+        // Found by the random rooms: the open part of the floor's side was so short that no point of it was looked at.
+        [Test]
+        public void An_opening_counts_from_the_very_end_of_the_wall([Values(0.21f, 0.22f, 0.24f)] float wallEnd)
+        {
+            RoomSurface Wall(string id, float from, float to) => new RoomSurface(id, SurfaceKind.Wall, new Vec3(1, 1.2f, (from + to) / 2), new Vec3(-1, 0, 0),
+                new[] { new Vec3(1, 0, from), new Vec3(1, 0, to), new Vec3(1, 2.4f, to), new Vec3(1, 2.4f, from) });
+            IReadOnlyList<Vec3> places = Places(Level("near", SurfaceKind.Floor, 0, -3, 1, -3, 0.25f), Level("far", SurfaceKind.Floor, 0, -3, 1, 0.44f, 3),
+                Wall("wall 1", -3, wallEnd), Wall("wall 2", 1, 3));
+
+            Assert.IsNotEmpty(places);
+            Assert.IsTrue(places.All(p => Flat.Distance(p, new Vec3(1, 0, wallEnd)) >= 0.47f), "0.5 m, less the space between two points of an edge");
+        }
+
         // 7. This rule could be taken out without any test noticing.
         [Test]
         public void A_creature_stands_on_one_piece_of_floor_with_its_whole_body()

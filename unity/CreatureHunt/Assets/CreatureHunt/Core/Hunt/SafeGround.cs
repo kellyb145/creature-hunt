@@ -26,7 +26,7 @@ namespace CreatureHunt.Core
         // A scan leaves small holes. Anything narrower than this between two pieces of floor, or before a wall, is one.
         const float SmallHole = 0.2f;
 
-        const float EdgeStep = 0.05f;
+        const float EdgeStep = 0.025f;
         const float PastCorner = 0.005f;
         const float WayStep = 0.025f;
         static readonly float[] AcrossHole = { 0.01f, 0.05f, 0.10f, 0.15f, SmallHole };
@@ -219,8 +219,8 @@ namespace CreatureHunt.Core
 
         bool IsNearWalk(Vec3 p) => steps.Any(step => Flat.Distance(step, p) <= SafeArea.Reach + FromDrops);
 
-        // Points along the outline, and the direction of the outline there. Each side starts just past its corner, where it is
-        // clear which way is out.
+        // Points along the outline, and the direction of the outline there. Each side starts just past its corner and
+        // ends just before the next, where it is clear which way is out.
         static IEnumerable<(Vec3 point, Vec3 along)> PointsRound(RoomSurface surface)
         {
             for (int i = 0; i < surface.Outline.Count; i++)
@@ -229,9 +229,9 @@ namespace CreatureHunt.Core
                 float length = Flat.Distance(a, b);
                 int parts = Math.Max(1, (int)Math.Ceiling(length / EdgeStep));
                 Vec3 along = length == 0 ? new Vec3(0, 0, 0) : new Vec3((b.X - a.X) / length, 0, (b.Z - a.Z) / length);
-                for (int part = 0; part < parts; part++)
+                for (int part = 0; part <= parts; part++)
                 {
-                    float at = part == 0 ? Math.Min(PastCorner, length / 2) : length * part / parts;
+                    float at = part == 0 ? Math.Min(PastCorner, length / 2) : part == parts ? Math.Max(length - PastCorner, length / 2) : length * part / parts;
                     yield return (new Vec3(a.X + along.X * at, 0, a.Z + along.Z * at), along);
                 }
             }
