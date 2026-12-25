@@ -8,19 +8,30 @@ namespace CreatureHunt.Tests
 {
     /// <summary>
     /// Thousands of made-up rooms, badly scanned: wrong, missing and swapped labels, holes in the floor, drops that were seen
-    /// and drops that were not, gates, and an iPad that loses its place. Every creature is then checked against the room.
+    /// and drops that were not, gates, doorways and low parts in walls, things that lean, things without an outline, and an iPad
+    /// that loses its place. Every creature is then checked against the room.
     /// The checker works out distances by itself, from tilted rectangles, and shares no code with the game on purpose.
     /// </summary>
     public class RandomRoomTests
     {
         const int Rooms = 500;
         const int RoomsWithJumps = 40;
+        const int FirstRoomWithJumps = 100000;
         const double Slack = 0.03;
+
+        static readonly GamePhase[] Phases = { GamePhase.Start, GamePhase.Scanning, GamePhase.Approving, GamePhase.Hunting, GamePhase.Party };
 
         // A flat rectangle seen from above, turned by any angle. Height is measured from the real floor.
         sealed class Slab
         {
             public double X, Z, HalfWidth, HalfDepth, Turn, Height;
+
+            // How much it rises for each metre along its depth, and whether it came with no outline. It then stands for a circle.
+            public double Slope;
+            public bool HasNoOutline;
+
+            public double Top => Height + Math.Abs(Slope) * HalfDepth;
+            public double Bottom => Height - Math.Abs(Slope) * HalfDepth;
 
             (double, double) Local(double x, double z)
             {
@@ -31,6 +42,8 @@ namespace CreatureHunt.Tests
             public double DistanceTo(double x, double z)
             {
                 (double a, double b) = Local(x, z);
+                if (HasNoOutline)
+                    return Math.Max(0, Math.Sqrt(a * a + b * b) - 1);
                 double outA = Math.Max(0, Math.Abs(a) - HalfWidth), outB = Math.Max(0, Math.Abs(b) - HalfDepth);
                 return Math.Sqrt(outA * outA + outB * outB);
             }
@@ -45,26 +58,34 @@ namespace CreatureHunt.Tests
         // Something upright from one place to another.
         sealed class Panel
         {
-            public double X1, Z1, X2, Z2, Bottom, Top;
+            public double X1, Z1, X2, Z2;
+
+            // From one end (0) to the other (1), each part with its own lowest and highest place. A doorway is a part that is
+            // only there above the door.
+            public (double from, double to, double bottom, double top)[] Parts;
 
             // The floor's own height is only known to a few centimetres.
-            public bool IsTall => Top >= 1.5 - Slack && Bottom <= 0.5;
+            static bool IsTall((double from, double to, double bottom, double top) part) => part.top >= 1.5 - Slack && part.bottom <= 0.5 + Slack;
 
-            public double DistanceTo(double x, double z)
+            public bool IsTooNear(double x, double z) => Parts.Any(part => DistanceTo(x, z, part.from, part.to) < (IsTall(part) ? 0.15 : 0.5) - Slack);
+
+            public bool IsTallBetween(double ax, double az, double bx, double bz) => Parts.Any(part => IsTall(part) && IsBetween(ax, az, bx, bz, part.from, part.to));
+
+            double DistanceTo(double x, double z, double from, double to)
             {
                 double dx = X2 - X1, dz = Z2 - Z1;
-                double part = Math.Max(0, Math.Min(1, ((x - X1) * dx + (z - Z1) * dz) / (dx * dx + dz * dz)));
+                double part = Math.Max(from, Math.Min(to, ((x - X1) * dx + (z - Z1) * dz) / (dx * dx + dz * dz)));
                 return Math.Sqrt(Math.Pow(X1 + part * dx - x, 2) + Math.Pow(Z1 + part * dz - z, 2));
             }
 
             // Solves where the two lines meet.
-            public bool IsBetween(double ax, double az, double bx, double bz)
+            public bool IsBetween(double ax, double az, double bx, double bz, double from = 0, double to = 1)
             {
                 double rx = bx - ax, rz = bz - az, sx = X2 - X1, sz = Z2 - Z1, d = rx * sz - rz * sx;
                 if (Math.Abs(d) < 1e-12)
                     return false;
                 double t = ((X1 - ax) * sz - (Z1 - az) * sx) / d, u = ((X1 - ax) * rz - (Z1 - az) * rx) / d;
-                return t >= 0 && t <= 1 && u >= 0 && u <= 1;
+                return t >= 0 && t <= 1 && u >= from && u <= to;
             }
         }
 
@@ -83,39 +104,60 @@ namespace CreatureHunt.Tests
             {
                 Vec3 P(double x, double y, double z) => new Vec3((float)(x + shiftX), (float)(FloorY + y), (float)(z + shiftZ));
                 if (seen.thing is Slab slab)
-                    return new RoomSurface("s" + i, seen.label, P(slab.X, slab.Height, slab.Z), new Vec3(0, 1, 0),
-                        new[] { (-1, -1), (1, -1), (1, 1), (-1, 1) }.Select(c => slab.Corner(c.Item1, c.Item2)).Select(c => P(c.x, slab.Height, c.z)).ToArray());
+                {
+                    double steep = Math.Sqrt(1 + slab.Slope * slab.Slope);
+                    return new RoomSurface("s" + i, seen.label, P(slab.X, slab.Height, slab.Z), new Vec3((float)(Math.Sin(slab.Turn) * slab.Slope / steep),
+                            (float)(1 / steep), (float)(-Math.Cos(slab.Turn) * slab.Slope / steep)),
+                        slab.HasNoOutline ? new Vec3[0] : new[] { (-1, -1), (1, -1), (1, 1), (-1, 1) }.Select(c =>
+                        {
+                            (double x, double z) = slab.Corner(c.Item1, c.Item2);
+                            return P(x, slab.Height + c.Item2 * slab.HalfDepth * slab.Slope, z);
+                        }).ToArray());
+                }
                 var panel = (Panel)seen.thing;
                 double dx = panel.X2 - panel.X1, dz = panel.Z2 - panel.Z1, length = Math.Sqrt(dx * dx + dz * dz);
-                return new RoomSurface("p" + i, seen.label, P((panel.X1 + panel.X2) / 2, (panel.Bottom + panel.Top) / 2, (panel.Z1 + panel.Z2) / 2),
-                    new Vec3((float)(-dz / length), 0, (float)(dx / length)), new[] { P(panel.X1, panel.Bottom, panel.Z1),
-                        P(panel.X2, panel.Bottom, panel.Z2), P(panel.X2, panel.Top, panel.Z2), P(panel.X1, panel.Top, panel.Z1) });
+                return new RoomSurface("p" + i, seen.label, P((panel.X1 + panel.X2) / 2, 1, (panel.Z1 + panel.Z2) / 2),
+                    new Vec3((float)(-dz / length), 0, (float)(dx / length)),
+                    // There along the bottom and back along the top.
+                    panel.Parts.SelectMany(part => new[] { (part.from, part.bottom), (part.to, part.bottom) })
+                        .Concat(panel.Parts.Reverse().SelectMany(part => new[] { (part.to, part.top), (part.from, part.top) }))
+                        .Select(c => P(panel.X1 + dx * c.Item1, c.Item2, panel.Z1 + dz * c.Item1)).ToArray());
             }).ToList();
 
-            IEnumerable<Slab> SeenThings => Seen.Select(seen => seen.thing).OfType<Slab>().Where(slab => Math.Abs(slab.Height) > 0.10);
+            IEnumerable<Slab> SeenThings => Seen.Select(seen => seen.thing).OfType<Slab>().Where(slab => slab.Top > 0.10 || slab.Bottom < -0.10);
             IEnumerable<Panel> SeenPanels => Seen.Select(seen => seen.thing).OfType<Panel>();
 
             bool IsFloor(double x, double z) => Floor.Any(slab => slab.DistanceTo(x, z) <= 0);
 
+            /// <summary>
+            /// True when something big and flat lies lower than the floor, right beside the walk. One place on the walk is not
+            /// enough, as the game leaves out a reading that came just before or after a wild one.
+            /// </summary>
+            bool IsFloorInDoubt(List<(double x, double z)> walk) => Seen.Select(seen => seen.thing).OfType<Slab>().Any(slab => slab.Slope == 0 && !slab.HasNoOutline
+                && slab.Height < -0.15 && 4 * slab.HalfWidth * slab.HalfDepth > 0.31 && walk.Count(step => slab.DistanceTo(step.x, step.z) < 0.2) >= 4);
+
             /// <summary>What is wrong with a creature here, or null.</summary>
-            public string Problem(double x, double y, double z)
+            public string Problem(double x, double y, double z, List<(double x, double z)> walk = null)
             {
+                walk ??= Walk;
+                if (IsFloorInDoubt(walk))
+                    return "the real floor may be lower";
                 if (!Floor.Any(slab => slab.DistanceTo(x, z) <= 0 && Math.Abs(FloorY + slab.Height - y) < 0.001))
                     return "not on the floor";
                 foreach (Slab thing in SeenThings)
                     if (thing.DistanceTo(x, z) < 0.5 - Slack)
                         return thing.Height < 0 ? "near a seen drop" : "near something raised";
                 foreach (Panel panel in SeenPanels)
-                    if (panel.DistanceTo(x, z) < (panel.IsTall ? 0.15 : 0.5) - Slack)
+                    if (panel.IsTooNear(x, z))
                         return "near something upright";
                 for (double r = 0.05; r <= 0.5 - Slack; r += 0.05)
                     for (int i = 0; i < 24; i++)
                     {
                         double qx = x + r * Math.Cos(i * Math.PI / 12), qz = z + r * Math.Sin(i * Math.PI / 12);
-                        if (!IsFloor(qx, qz) && !SeenPanels.Any(panel => panel.IsTall && panel.IsBetween(x, z, qx, qz)) && !IsSmallHole(qx, qz))
+                        if (!IsFloor(qx, qz) && !SeenPanels.Any(panel => panel.IsTallBetween(x, z, qx, qz)) && !IsSmallHole(qx, qz))
                             return "near an edge without a wall";
                     }
-                return Walk.Any(step => IsWay(step.x, step.z, x, z)) ? null : "no safe way there";
+                return walk.Any(step => IsWay(step.x, step.z, x, z)) ? null : "no safe way there";
             }
 
             // Some straight line through the place meets floor or a wall on both sides within 0.2 m in all.
@@ -125,7 +167,7 @@ namespace CreatureHunt.Tests
                 {
                     double dx = Math.Cos(angle), dz = Math.Sin(angle);
                     for (double r = 0; r <= 0.22; r += 0.01)
-                        if (IsFloor(x + r * dx, z + r * dz) || SeenPanels.Any(panel => panel.IsTall && panel.IsBetween(x, z, x + r * dx, z + r * dz)))
+                        if (IsFloor(x + r * dx, z + r * dz) || SeenPanels.Any(panel => panel.IsTallBetween(x, z, x + r * dx, z + r * dz)))
                             return r;
                     return 9;
                 }
@@ -167,7 +209,7 @@ namespace CreatureHunt.Tests
             {
                 (double x1, double z1) = Turned(a0, b0);
                 (double x2, double z2) = Turned(a1, b1);
-                return new Panel { X1 = x1, Z1 = z1, X2 = x2, Z2 = z2, Bottom = bottom, Top = top };
+                return new Panel { X1 = x1, Z1 = z1, X2 = x2, Z2 = z2, Parts = new[] { (0.0, 1.0, bottom, top) } };
             }
             SurfaceKind AnyLabel() => (SurfaceKind)random.Next(5);
             void See(object thing, SurfaceKind label) => world.Seen.Add((thing, random.Next(4) == 0 ? AnyLabel() : label));
@@ -195,7 +237,17 @@ namespace CreatureHunt.Tests
                 bool isAlong = side < 2;
                 double half = (isAlong ? width : depth) / 2, away = (isAlong ? depth : width) / 2 * (side % 2 == 0 ? 1 : -1);
                 Panel Side(double p, double q, double top) => isAlong ? Panel(p, away, q, away, 0, top) : Panel(away, p, away, q, 0, top);
-                int what = random.Next(6);
+                int what = random.Next(8);
+                if (what >= 6)
+                {
+                    // One outline with a doorway in it, or with a part as low as a railing, or that is only there higher up.
+                    double begin = random.Next(4) == 0 ? 0 : Between(random, 0, 0.6), end = random.Next(4) == 0 ? 1 : begin + Between(random, 0.15, 0.4);
+                    int kind = random.Next(3);
+                    double bottom = kind == 0 ? Between(random, 1.9, 2.2) : kind == 1 ? 0 : Between(random, 0.6, 1.4), top = kind == 1 ? Between(random, 0.1, 1.4) : 2.4;
+                    Panel whole = Side(-half, half, 2.4);
+                    whole.Parts = new[] { (0, begin, 0, 2.4), (begin, end, bottom, top), (end, 1, 0, 2.4) }.Where(part => part.Item2 > part.Item1).ToArray();
+                    See(whole, SurfaceKind.Wall);
+                }
                 if (what <= 1)
                     See(Side(-half, half, 2.4), SurfaceKind.Wall);
                 if (what == 2)
@@ -231,6 +283,28 @@ namespace CreatureHunt.Tests
                 See(random.Next(2) == 0 ? Panel(a, b, a + length, b, 0, Between(random, 0.35, 2.4)) : Panel(a, b, a, b + length, 0, Between(random, 0.35, 2.4)), AnyLabel());
             }
 
+            // Things that slope or lean, things so low that they are easy to miss, and things without an outline.
+            if (random.Next(3) == 0)
+            {
+                double a = Between(random, -width / 2, width / 2), b = Between(random, -depth / 2, depth / 2);
+                Slab thing = Slab(a - 0.4, a + 0.4, b - 0.4, b + 0.4, Between(random, -0.6, 0.8), Between(random, 0, 1.5));
+                thing.Slope = Math.Tan(Between(random, 13, 75) * Math.PI / 180) * (random.Next(2) == 0 ? 1 : -1);
+                world.Things.Add(thing);
+                See(thing, AnyLabel());
+            }
+            if (random.Next(3) == 0)
+            {
+                double a = Between(random, -width / 2, width / 2), b = Between(random, -depth / 2, depth / 2);
+                See(Panel(a, b, a + Between(random, 0.2, 2), b, 0, Between(random, 0.03, 0.3)), AnyLabel());
+            }
+            if (random.Next(6) == 0)
+            {
+                double a = Between(random, -width / 2, width / 2), b = Between(random, -depth / 2, depth / 2);
+                Slab thing = Slab(a - 0.1, a + 0.1, b - 0.1, b + 0.1, random.Next(3) == 0 ? -Between(random, 0.13, 1) : Between(random, 0.13, 1.3));
+                thing.HasNoOutline = true;
+                See(thing, AnyLabel());
+            }
+
             // The grown-up walks about on the first piece of floor, round the things.
             Slab start = world.Floor[0];
             bool IsFree(double x, double z) => start.DistanceTo(x, z) <= 0 && world.Things.All(thing => thing.DistanceTo(x, z) > 0.05);
@@ -253,12 +327,12 @@ namespace CreatureHunt.Tests
             return world;
         }
 
-        static string Placed(World world, IEnumerable<HiddenCreature> creatures, double shiftX = 0, double shiftZ = 0)
+        static string Placed(World world, IEnumerable<HiddenCreature> creatures, double shiftX = 0, double shiftZ = 0, List<(double x, double z)> walk = null)
         {
             foreach (HiddenCreature creature in creatures)
             {
                 Vec3 p = creature.Pose.Position;
-                string problem = world.Problem(p.X - shiftX, p.Y, p.Z - shiftZ);
+                string problem = world.Problem(p.X - shiftX, p.Y, p.Z - shiftZ, walk);
                 if (problem != null)
                     return $"{problem} at ({p.X - shiftX:0.00}, {p.Z - shiftZ:0.00})";
             }
@@ -300,52 +374,191 @@ namespace CreatureHunt.Tests
             Assert.Greater(played, Rooms / 10, "with hardly any places this test would say nothing");
         }
 
-        [Test]
-        public void No_creature_is_in_a_doubtful_place_after_the_iPad_lost_its_place()
+        // One person with an iPad in a made-up room, from the scan to the party, while the iPad's idea of the room can shift.
+        sealed class Player
         {
-            int played = 0, restarted = 0;
-            for (int seed = 0; seed < RoomsWithJumps; seed++)
+            const double Frame = 0.1, Speed = 1.2;
+
+            public readonly HuntGame Game;
+            readonly World world;
+            readonly Random random;
+            double now, x, z, shiftX, shiftZ, scannedX, scannedZ;
+            int roomNumber, at;
+            bool tracking = true;
+            List<RoomSurface> surfaces;
+            HuntRound isChecked;
+
+            // Every place this person was during the scan, also between two points of the walk.
+            List<(double x, double z)> walked = new List<(double, double)>();
+
+            public int Played, Shifts;
+
+            public Player(World world, int seed)
             {
-                var random = new Random(seed + 100000);
-                World world = Make(random);
+                this.world = world;
+                random = new Random(seed);
+                Game = new HuntGame(Species.All, seed);
+                surfaces = world.Surfaces();
+                (x, z) = world.Walk[0];
+                Frames(2);
+            }
+
+            void Tick()
+            {
+                Game.Tick(now += Frame, new SeekerLook(new Vec3((float)(x + shiftX), 0, (float)(z + shiftZ)), new Vec3(0, 1, 0), tracking), surfaces, roomNumber);
+                if (Game.Phase == GamePhase.Scanning)
+                    walked.Add((x, z));
+                while (Game.TryTakeCue(out Cue cue))
+                    if (cue.Kind == CueKind.ScanStarted || cue.Kind == CueKind.ScanRestarted)
+                    {
+                        walked = new List<(double, double)> { (x, z) };
+                        // As the iPad does: everything is seen anew, from the place it has now.
+                        roomNumber++;
+                        surfaces = world.Surfaces(shiftX, shiftZ);
+                        (scannedX, scannedZ) = (shiftX, shiftZ);
+                    }
+                if (!Game.ShowsCreatures)
+                    return;
+                Assert.IsTrue(tracking);
+                Assert.IsTrue(scannedX == shiftX && scannedZ == shiftZ, "creatures of an old place still show");
+                if (isChecked != Game.Round)
+                    Assert.IsNull(Placed(world, Game.Round.Creatures, shiftX, shiftZ, walked));
+                isChecked = Game.Round;
+            }
+
+            void Frames(int count)
+            {
+                for (; count > 0; count--)
+                    Tick();
+            }
+
+            void WalkTo(double toX, double toZ)
+            {
+                double length = Math.Sqrt((toX - x) * (toX - x) + (toZ - z) * (toZ - z)), fromX = x, fromZ = z;
+                int frames = (int)Math.Ceiling(length / (Speed * Frame));
+                for (int i = 1; i <= frames; i++)
+                {
+                    (x, z) = (fromX + (toX - fromX) * i / frames, fromZ + (toZ - fromZ) * i / frames);
+                    Tick();
+                }
+            }
+
+            // Back and forth over the walk.
+            void WalkOn(int steps)
+            {
+                for (; steps > 0; steps--)
+                {
+                    int count = world.Walk.Count, next = ++at % (2 * count - 2);
+                    (double toX, double toZ) = world.Walk[next < count ? next : 2 * count - 2 - next];
+                    WalkTo(toX, toZ);
+                }
+            }
+
+            /// <summary>Plays on until the game is in this phase. False when this room is not good enough.</summary>
+            public bool GoTo(GamePhase phase)
+            {
+                if (phase == GamePhase.Start)
+                {
+                    Game.GoToStart();
+                    Tick();
+                    return true;
+                }
+                if (Game.Phase != GamePhase.Scanning)
+                {
+                    Game.StartScan();
+                    Tick();
+                }
+                (double x, double z) first = world.Walk[at = 0];
+                WalkTo(first.x, first.z);
+                WalkOn(phase == GamePhase.Scanning ? random.Next(1, 60) : 2 * world.Walk.Count);
+                if (phase == GamePhase.Scanning)
+                    return true;
+                Game.FinishScan();
+                if (phase == GamePhase.Approving || Game.Phase != GamePhase.Approving)
+                    return Game.Phase == GamePhase.Approving;
+                Game.AnswerSum(Game.Sum.Product);
+                Game.HoldApprove(true);
+                Frames(22);
+                Assert.AreEqual(GamePhase.Hunting, Game.Phase);
+                Played++;
+                int left = phase == GamePhase.Party ? 0 : random.Next(1, Game.Round.Creatures.Count + 1);
+                foreach (HiddenCreature creature in Game.Round.Creatures)
+                {
+                    if (Game.Round.Left <= left)
+                        break;
+                    WalkTo(creature.Pose.Position.X - shiftX, creature.Pose.Position.Z - shiftZ);
+                    Game.Tap(creature.Id);
+                }
+                return true;
+            }
+
+            /// <summary>The iPad's idea of the room shifts by more than a person could have walked.</summary>
+            public void Shift()
+            {
+                GamePhase before = Game.Phase;
+                int found = Game.Found, total = Game.Total;
+                Shifts++;
+                int how = random.Next(4);
+                double lost = how == 0 ? 0 : how == 1 ? Between(random, 0.2, 2.1) : how == 2 ? Between(random, 2.5, 20) : 0;
+                double least = how == 0 || how == 1 ? 0.3 + 1.5 * (lost + 2 * Frame) + 0.3 : 0.05;
+                tracking = lost == 0;
+                Frames((int)(lost / Frame));
+                double far = least + Between(random, 0, 3), angle = Between(random, 0, 2 * Math.PI);
+                (shiftX, shiftZ) = (shiftX + far * Math.Cos(angle), shiftZ + far * Math.Sin(angle));
+                roomNumber += how == 3 ? 1 : 0;
+                tracking = true;
+                Tick();
+                Assert.IsNull(Game.Round);
+                Assert.IsNull(Game.Proposed);
+                Assert.IsFalse(Game.CanPlayAgain);
+                Assert.AreEqual(before == GamePhase.Start || before == GamePhase.Party ? before : GamePhase.Scanning, Game.Phase);
+                Assert.AreEqual((found, total), (Game.Found, Game.Total));
+            }
+
+            /// <summary>Tracking is lost for a moment and comes back right.</summary>
+            public void LoseForAMoment()
+            {
+                (GamePhase, HuntRound, RoomModel) before = (Game.Phase, Game.Round, Game.Proposed);
+                tracking = false;
+                Frames(random.Next(1, 20));
+                tracking = true;
+                Tick();
+                Assert.AreEqual(before, (Game.Phase, Game.Round, Game.Proposed));
+            }
+        }
+
+        [Test]
+        public void No_creature_is_in_a_doubtful_place_whenever_the_iPad_loses_its_place()
+        {
+            int played = 0, shifts = 0;
+            for (int seed = FirstRoomWithJumps; seed < FirstRoomWithJumps + RoomsWithJumps; seed++)
+            {
+                World world = Make(new Random(seed));
                 if (world.Walk.Count < 40)
                     continue;
-                var game = new HuntGame(Species.All, seed);
-                game.StartScan();
-                double shiftX = 0, shiftZ = 0, now = 0;
-                int jumpAt = random.Next(100, 500);
-                List<RoomSurface> surfaces = world.Surfaces();
-                // Back and forth along the walk, 0.3 s for each step, with one jump that lasts.
-                for (int i = 0; i < 900 && game.Phase == GamePhase.Scanning; i++)
+                var random = new Random(seed);
+                var player = new Player(world, seed);
+                try
                 {
-                    if (i == jumpAt)
-                        (shiftX, shiftZ) = (Between(random, 0.9, 3), Between(random, -3, 3));
-                    int at = i / 3 % (2 * world.Walk.Count - 2);
-                    (double x, double z) = world.Walk[at < world.Walk.Count ? at : 2 * world.Walk.Count - 2 - at];
-                    now += 0.1;
-                    game.Tick(now, new SeekerLook(new Vec3((float)(x + shiftX), 0, (float)(z + shiftZ)), new Vec3(0, -1, 0), true), surfaces);
-                    while (game.TryTakeCue(out Cue cue))
-                        if (i > 0 && (cue.Kind == CueKind.ScanRestarted || cue.Kind == CueKind.ScanStarted))
-                        {
-                            restarted++;
-                            surfaces = world.Surfaces(shiftX, shiftZ);
-                        }
-                    if (i > jumpAt + 100)
-                        game.FinishScan();
+                    for (int i = 0; i < 5; i++)
+                    {
+                        if (!player.GoTo(Phases[random.Next(Phases.Length)]))
+                            break;
+                        if (random.Next(2) == 0)
+                            player.LoseForAMoment();
+                        player.Shift();
+                    }
                 }
-                if (game.Phase != GamePhase.Approving)
-                    continue;
-                game.AnswerSum(game.Sum?.Product ?? 0);
-                game.HoldApprove(true);
-                for (int i = 0; i < 25; i++)
-                    game.Tick(now += 0.1, game.Look, surfaces);
-                Assert.AreEqual(GamePhase.Hunting, game.Phase);
-                Assert.IsNull(Placed(world, game.Round.Creatures, shiftX, shiftZ), $"room {seed}");
-                played++;
+                catch (AssertionException problem)
+                {
+                    throw new AssertionException($"room {seed}: {problem.Message}");
+                }
+                played += player.Played;
+                shifts += player.Shifts;
             }
-            Console.WriteLine($"{played} rounds after {restarted} jumps");
-            Assert.Greater(played, RoomsWithJumps / 10);
-            Assert.GreaterOrEqual(restarted, played);
+            Console.WriteLine($"{played} rounds, {shifts} lost places");
+            Assert.Greater(played, RoomsWithJumps / 5);
+            Assert.Greater(shifts, RoomsWithJumps / 2);
         }
     }
 }

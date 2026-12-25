@@ -192,15 +192,43 @@ namespace CreatureHunt.Tests
             Assert.IsTrue(places.All(p => Flat.Distance(p, middle) >= 1.4));
         }
 
+        [Test]
+        public void Something_without_an_outline_blocks_to_all_sides_whichever_way_it_faces([Values] bool upright)
+        {
+            var middle = new Vec3(1, 0.4f, -1.5f);
+            var thing = new RoomSurface("thing", SurfaceKind.Other, middle, upright ? new Vec3(0, 0, 1) : new Vec3(0, 1, 0), new Vec3[0]);
+            IReadOnlyList<Vec3> places = Places(Level("floor", SurfaceKind.Floor, 0, -3, 3, -4, 4), thing);
+
+            Assert.IsNotEmpty(places);
+            Assert.IsTrue(places.All(p => Flat.Distance(p, middle) >= 1.5f - Rounding));
+        }
+
+        [Test]
+        public void A_floor_without_an_outline_is_no_floor()
+        {
+            Assert.IsEmpty(Places(new RoomSurface("floor", SurfaceKind.Floor, new Vec3(0, 0, 0), new Vec3(0, 1, 0), new Vec3[0])));
+        }
+
         // 7. This rule could be taken out without any test noticing.
         [Test]
         public void A_creature_stands_on_one_piece_of_floor_with_its_whole_body()
         {
-            // The seam and the hole are both narrow enough to walk over.
-            IReadOnlyList<Vec3> places = Places(Level("near", SurfaceKind.Floor, 0, -3, 3, -3, 0.2f), Level("far", SurfaceKind.Floor, 0.05f, -3, 3, 0.35f, 3));
+            // The seam is narrow enough to walk over. Places lie 0.25 m apart, and the one at 0.25 is on floor but at its edge.
+            IReadOnlyList<Vec3> places = Places(Level("near", SurfaceKind.Floor, 0, -3, 3, -3, 0.3f), Level("far", SurfaceKind.Floor, 0.05f, -3, 3, 0.35f, 3));
 
             Assert.IsTrue(places.Any(p => p.Z > 0.4f));
-            Assert.IsTrue(places.All(p => p.Z <= 0.05f + Rounding || p.Z >= 0.5f - Rounding));
+            Assert.IsTrue(places.Any(p => p.Z < 0.1f));
+            Assert.IsTrue(places.All(p => p.Z <= 0.15f + Rounding || p.Z >= 0.5f - Rounding));
+        }
+
+        [Test]
+        public void Something_with_another_name_is_no_floor_even_at_the_floors_height(
+            [Values(SurfaceKind.Table, SurfaceKind.Seat, SurfaceKind.Other)] SurfaceKind kind)
+        {
+            IReadOnlyList<Vec3> places = Places(Level("floor", SurfaceKind.Floor, 0, -3, 3, -3, 0.4f), Level("something", kind, 0.03f, -3, 3, 0.4f, 3));
+
+            Assert.IsNotEmpty(places);
+            Assert.IsTrue(places.All(p => p.Z <= -0.1f + Rounding), "where the named floor ends is an open edge");
         }
     }
 }

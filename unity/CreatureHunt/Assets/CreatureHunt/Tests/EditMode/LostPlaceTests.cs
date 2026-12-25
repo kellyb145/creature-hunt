@@ -24,13 +24,18 @@ namespace CreatureHunt.Tests
             public double Now;
             public Vec3 At;
             public int RoomNumber;
+            public IReadOnlyList<RoomSurface> Seen;
 
-            public Walker() => At = Room.Walk[0];
+            public Walker()
+            {
+                At = Room.Walk[0];
+                Seen = Room.Surfaces;
+            }
 
             public void Stand(double seconds, bool tracking = true)
             {
                 for (double end = Now + seconds - Frame / 2; Now < end;)
-                    Game.Tick(Now += Frame, new SeekerLook(At, Ahead, tracking), Room.Surfaces, RoomNumber);
+                    Game.Tick(Now += Frame, new SeekerLook(At, Ahead, tracking), Seen, RoomNumber);
             }
 
             public void WalkTo(Vec3 to, double speed = 1)
@@ -113,7 +118,7 @@ namespace CreatureHunt.Tests
             Assert.IsFalse(walker.Game.CanPlayAgain);
             Assert.AreEqual(before == GamePhase.Start || before == GamePhase.Party ? before : GamePhase.Scanning, walker.Game.Phase);
             walker.Game.Tap(1);
-            Assert.IsFalse(walker.Cues().Any(cue => cue != CueKind.ScanRestarted));
+            Assert.IsFalse(walker.Cues().Any(cue => cue != CueKind.ScanRestarted && cue != CueKind.ScanStarted), "a tap answers nothing");
         }
 
         [Test]
@@ -277,13 +282,37 @@ namespace CreatureHunt.Tests
         }
 
         [Test]
-        public void A_scan_that_starts_while_tracking_is_lost_does_not_start_over_and_over()
+        public void A_second_new_room_number_starts_the_scan_again_even_right_at_its_beginning()
         {
+            var walker = new Walker();
+            walker.Stand(0.2);
+            walker.Game.StartScan();
+            walker.RoomNumber++;
+            walker.Stand(0.3);
+            walker.Cues();
+            walker.RoomNumber++;
+            walker.Stand(Frame);
+            CollectionAssert.AreEqual(new[] { CueKind.ScanStarted }, walker.Cues());
+
+            walker.RoomNumber++;
+            walker.Stand(3);
+            Assert.IsEmpty(walker.Cues(), "that number was the new scan's own");
+        }
+
+        [Test]
+        public void A_scan_that_starts_while_tracking_is_lost_starts_once_more_if_anything_was_seen_meanwhile([Values] bool seesWhileLost)
+        {
+            // What was seen before the iPad knew its place again may lie anywhere.
             Walker walker = In(GamePhase.Hunting);
+            if (!seesWhileLost)
+                walker.Seen = new RoomSurface[0];
             walker.Stand(20, tracking: false);
             CollectionAssert.AreEqual(new[] { CueKind.ScanRestarted }, walker.Cues());
 
             walker.Jump(4);
+            walker.Stand(Frame);
+            CollectionAssert.AreEqual(seesWhileLost ? new[] { CueKind.ScanStarted } : new CueKind[0], walker.Cues());
+            walker.Seen = walker.Room.Surfaces;
             walker.Stand(5);
             Assert.IsEmpty(walker.Cues());
         }

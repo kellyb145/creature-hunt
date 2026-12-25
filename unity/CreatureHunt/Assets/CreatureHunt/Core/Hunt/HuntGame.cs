@@ -98,6 +98,12 @@ namespace CreatureHunt.Core
         int rounds;
         int roomNumber;
 
+        // Starting a scan makes the room new, so one change of its number is only the scan's own beginning.
+        bool expectsNewRoom;
+
+        // True from the start of a scan until the iPad first knows its place.
+        bool isBlind;
+
         // When a hunt has to start over in a new scan: the creatures still to be found, and how many were found already.
         List<string> stillToFind;
         int foundBefore;
@@ -199,6 +205,8 @@ namespace CreatureHunt.Core
             Round = null;
             IsFloorInDoubt = false;
             recent.Clear();
+            expectsNewRoom = true;
+            isBlind = !Look.Tracking;
             walked = new SafeArea();
             seen = new List<RoomSurface>();
             foundPlaces = false;
@@ -324,9 +332,9 @@ namespace CreatureHunt.Core
             if (isNewRoom)
                 guard.Forget();
             bool isJump = guard.Tick(now, Look.Position, Look.Tracking);
-            if (!isNewRoom || Phase != GamePhase.Scanning || walked.Steps.Count > 0)
+            if (!isNewRoom || !expectsNewRoom || Phase != GamePhase.Scanning || walked.Steps.Count > 0)
                 return isNewRoom || isJump;
-            // Starting a scan makes the room new, so this is only the scan's own beginning.
+            expectsNewRoom = false;
             walked = new SafeArea();
             return false;
         }
@@ -380,6 +388,16 @@ namespace CreatureHunt.Core
 
         void Scan(IReadOnlyList<RoomSurface> surfaces)
         {
+            if (isBlind && Look.Tracking)
+            {
+                isBlind = false;
+                // What was seen before now may lie somewhere else in the real room.
+                if (surfaces.Count > 0)
+                {
+                    StartScan(CueKind.ScanStarted);
+                    return;
+                }
+            }
             seen = surfaces;
             if (Look.Tracking && now >= nextStepAt)
             {
