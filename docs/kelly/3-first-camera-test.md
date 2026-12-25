@@ -14,7 +14,9 @@ orange ball for now). It takes about 5 minutes. Use the **iPad A16**, because Gu
 
 ## Try it
 
-If you see a small gear in the top right corner, you have a newer version. Hold the gear for 3 seconds, and the test screen opens.
+If you see a small gear in the top right corner, you have a newer version. To get to the test screen, hold the gear for 3
+seconds, type the answer to the sum, tap **OK**, and tap **Test screen**. A newer version always opens at the start screen, so
+do this again every time you have closed the app.
 
 1. On the iPad, open **Creature Hunt** and hold it sideways. You may see a Unity logo first.
 2. When it asks to use the camera, tap **Allow**. You should see the room live.
@@ -26,8 +28,8 @@ If you see a small gear in the top right corner, you have a newer version. Hold 
 7. Tap **Host**. When it asks to find devices on your local network, tap **Allow**. After 20 seconds it may say
    `Can't find the other iPad...`. That is expected, because there is no other iPad yet.
 8. Close the app fully: swipe up from the bottom edge and stop in the middle, then swipe Creature Hunt up and away.
-9. Open it again. Wait until the white line says `ARKit: tracking`, then tap **Reopen room** and look around. The orange
-   ball should come back where you put it, usually within 30 seconds.
+9. Open it again. (In a newer version: the gear and the sum first.) Wait until the white line says `ARKit: tracking`, then
+   tap **Reopen room** and look around. The orange ball should come back where you put it, usually within 30 seconds.
 10. Tap **Results**, then **Close**.
 
 If every step worked, go on to Guide 4.

@@ -15,7 +15,9 @@ It takes two sittings:
 
 Do not install another version of Creature Hunt between Day 1 and Day 2.
 
-If you see a small gear in the top right corner, you have a newer version. Hold the gear for 3 seconds, and the test screen opens.
+If you see a small gear in the top right corner, you have a newer version. To get to the test screen, hold the gear for 3
+seconds, type the answer to the sum, tap **OK**, and tap **Test screen**. A newer version always opens at the start screen, so
+do this again every time you have closed the app.
 
 Do not update iPadOS on either iPad between now and Day 2. The two iPads must have the same version to work together.
 
@@ -103,13 +105,13 @@ Do this once for each iPad.
 At least 8 hours later, within 7 days, in similar light. Do these steps 5 times:
 
 1. Stand near the X and open **Creature Hunt**.
-2. Wait until the status line says `ARKit: tracking`. **Reopen room** stays grey until then.
+2. In a newer version, do the gear and the sum first. Wait until the status line says `ARKit: tracking`. **Reopen room** stays grey until then.
 3. Tap **Reopen room** and look around where you scanned on Day 1.
 4. Wait until the orange ball appears, or until the yellow `This room doesn't look familiar...` message appears. That
    takes up to 30 seconds. Only then does the try count. Note whether the ball is on the X.
 5. Close the app fully: swipe up from the bottom edge and stop in the middle, then swipe Creature Hunt up and away.
 
-Then open the app once more, tap **Results** and take a screenshot.
+Then open the app once more (in a newer version: the gear and the sum first), tap **Results** and take a screenshot.
 
 ## What to tell Claude
 
