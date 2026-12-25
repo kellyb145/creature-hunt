@@ -50,6 +50,8 @@ namespace CreatureHunt.Pretend
             folder = args[at + 1];
             Directory.CreateDirectory(folder);
             walker.enabled = false;
+            // Nobody at this PC asked to hear a robot play.
+            AudioListener.volume = 0;
             Application.runInBackground = true;
             // Each frame counts as 1/30 s however long it takes, so every run is the same.
             Time.captureFramerate = FramesPerSecond;
@@ -118,6 +120,7 @@ namespace CreatureHunt.Pretend
             yield return Save(name + "-4-near");
             yield return Until(() => Game.Round != null && Game.Round.Left < Game.Round.Creatures.Count, name + ": nothing was found");
             yield return new WaitForSeconds(0.25f);
+            Check(FindFirstObjectByType<CaptionVoice>()?.Shown.StartsWith("You found the ") == true, name + ": the find was not said");
             yield return Save(name + "-5-found");
             yield return Until(() => Game.Phase == GamePhase.Party, name + ": the round did not end");
             yield return Save(name + "-6-party");

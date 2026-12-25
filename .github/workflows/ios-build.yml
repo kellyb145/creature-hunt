@@ -61,6 +61,7 @@ jobs:
           otool -L "$app/Frameworks/UnityFramework.framework/UnityFramework" > linked.txt
           grep -q ARKit.framework linked.txt
           grep -q MultipeerConnectivity.framework linked.txt
+          grep -Eq '(AVFoundation|AVFAudio).framework' linked.txt
           zip -qry CreatureHunt.ipa Payload
           ls -lh CreatureHunt.ipa
       - uses: actions/upload-artifact@v4

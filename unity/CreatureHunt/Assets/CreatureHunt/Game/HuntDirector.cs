@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 using CreatureHunt.Core;
@@ -19,6 +20,9 @@ namespace CreatureHunt.Game
         // A finger may miss by a tenth of the screen's height.
         const float FingerMiss = 0.1f;
 
+        // By then the line before it has been said, and the grown-up is walking.
+        const double SecondsUntilScanSafe = 7;
+
         [SerializeField] MonoBehaviour roomSource;
         [SerializeField] Canvas canvas;
         [SerializeField] Material creatureMaterial;
@@ -26,6 +30,10 @@ namespace CreatureHunt.Game
         readonly List<CreatureView> views = new List<CreatureView>();
         readonly List<RaycastResult> overButtons = new List<RaycastResult>();
         IRoomSource source;
+        VoiceQueue voice;
+        GameSounds sounds;
+        double scanSafeAt = double.PositiveInfinity;
+        bool saidScanDone;
         HuntRound shown;
         RoomModel areaShown;
         AreaView area;
@@ -54,6 +62,7 @@ namespace CreatureHunt.Game
         public void NewGame(int seed)
         {
             Game = new HuntGame(Species.All, seed);
+            voice?.Silence();
             caption = "";
         }
 
@@ -62,11 +71,25 @@ namespace CreatureHunt.Game
             source = roomSource as IRoomSource
                 ?? throw new InvalidOperationException("The hunt's room source is missing or is not an IRoomSource.");
             NewGame(Environment.TickCount);
+#if UNITY_IOS && !UNITY_EDITOR
+            voice = new VoiceQueue(new IosVoice());
+#else
+            voice = new VoiceQueue(CaptionVoice.Make(canvas));
+#endif
+            sounds = gameObject.AddComponent<GameSounds>();
 
             main = AddButton("Main", 0, () => Core.MainButton.Press(Game));
             scanAgain = AddButton("Scan again", 1, () => Game.StartScan());
-            level = AddButton("Level", 2, () => Game.SetLevel((Level)(((int)Game.Level + 1) % 3)));
-            size = AddButton("Size", 3, () => Game.SetSize((RoundSize)(((int)Game.Size + 1) % 3)));
+            level = AddButton("Level", 2, () =>
+            {
+                Game.SetLevel((Level)(((int)Game.Level + 1) % 3));
+                Tell(Game.Level switch { Level.Easy => VoiceLine.Easy, Level.Medium => VoiceLine.Medium, _ => VoiceLine.Hard }, Sound.Tap);
+            });
+            size = AddButton("Size", 3, () =>
+            {
+                Game.SetSize((RoundSize)(((int)Game.Size + 1) % 3));
+                Tell(Game.Size switch { RoundSize.Short => VoiceLine.Short, RoundSize.Normal => VoiceLine.Normal, _ => VoiceLine.Long }, Sound.Tap);
+            });
             status = AddText(canvas.transform, "Status", TextAnchor.UpperLeft);
             status.gameObject.AddComponent<Outline>().effectColor = Color.black;
             Place(status.rectTransform, new Vector2(0.02f, 0.86f), new Vector2(0.98f, 0.98f));
@@ -98,8 +121,29 @@ namespace CreatureHunt.Game
             Place(words.rectTransform, new Vector2(0.02f, 0.03f), new Vector2(0.98f, 0.97f));
         }
 
+        // Not in Start: when the app opens in the test screen, this scene is closed again before its first frame.
+        IEnumerator WelcomeOnce()
+        {
+            yield return null;
+            if (Game.Phase == GamePhase.Start)
+                voice.Add(VoiceLine.Welcome, "", Time.timeAsDouble);
+        }
+
+        void Start() => StartCoroutine(WelcomeOnce());
+
+        // The iPad's voice would go on in the next scene.
+        void OnDisable() => voice?.Silence();
+
+        void Tell(VoiceLine line, Sound sound, string species = "")
+        {
+            sounds.Play(sound);
+            voice.Add(line, species, Time.timeAsDouble);
+        }
+
         void OnApplicationPause(bool paused)
         {
+            if (paused)
+                voice?.Silence();
             if (!paused && isAway)
                 Game.WasAway();
             isAway = paused;
@@ -117,7 +161,33 @@ namespace CreatureHunt.Game
                 if (!IsOverButton(finger) && CreatureAt(finger) is int id)
                     Game.Tap(id);
             PlayCues();
+            TalkAboutScan();
+            voice.Tick(Time.timeAsDouble);
             ShowButtons();
+        }
+
+        void TalkAboutScan()
+        {
+            if (Game.Phase != GamePhase.Scanning)
+                return;
+            if (Time.timeAsDouble >= scanSafeAt)
+            {
+                scanSafeAt = double.PositiveInfinity;
+                voice.Add(VoiceLine.ScanSafe, "", Time.timeAsDouble);
+            }
+            if (Game.CanFinishScan && !saidScanDone)
+            {
+                saidScanDone = true;
+                Tell(VoiceLine.ScanDone, Sound.Found);
+            }
+        }
+
+        void BeginScan()
+        {
+            source.StartFreshScan();
+            source.SetScanning(true);
+            scanSafeAt = Time.timeAsDouble + SecondsUntilScanSafe;
+            saidScanDone = false;
         }
 
         void PlayCues()
@@ -129,40 +199,52 @@ namespace CreatureHunt.Game
                 switch (cue.Kind)
                 {
                     case CueKind.ScanStarted:
-                        source.StartFreshScan();
-                        source.SetScanning(true);
+                        BeginScan();
+                        Tell(VoiceLine.ScanFloor, Sound.Tap);
                         caption = "Walk slowly and look at the floor, the walls and the furniture.";
                         break;
                     case CueKind.ScanRestarted:
-                        source.StartFreshScan();
-                        source.SetScanning(true);
+                        BeginScan();
+                        // What was being said is about a hunt or an area that is gone.
+                        voice.Silence();
+                        Tell(VoiceLine.Rescan, Sound.Tap);
                         caption = "The iPad lost its place, so please scan the room again from the start.";
                         break;
                     case CueKind.ApprovalAsked:
                         source.SetScanning(false);
+                        voice.Silence();
+                        Tell(VoiceLine.CheckArea, Sound.Tap);
                         caption = "";
                         break;
                     case CueKind.WentToStart:
                         source.SetScanning(false);
+                        voice.Silence();
+                        Tell(VoiceLine.Welcome, Sound.Tap);
                         caption = "";
                         break;
                     case CueKind.HuntStarted:
                         source.SetScanning(false);
-                        caption = "The creatures are hiding. Go find them!";
+                        voice.Silence();
+                        Tell(VoiceLine.HuntStart, Sound.Giggle);
+                        caption = VoiceLines.Text(VoiceLine.HuntStart);
                         break;
                     case CueKind.Found:
                         if (view != null)
                             view.Hop();
-                        caption = $"You found the {species}!";
+                        Tell(VoiceLine.Found, Sound.Found, species);
+                        caption = VoiceLines.Text(VoiceLine.Found, species);
                         break;
                     case CueKind.TrickAgain:
                         if (view != null)
                             view.Hop();
+                        sounds.Play(Sound.Giggle);
                         break;
                     case CueKind.TooFar:
-                        caption = "You see it! Go a little closer.";
+                        Tell(VoiceLine.ComeCloser, Sound.Tap);
+                        caption = VoiceLines.Text(VoiceLine.ComeCloser);
                         break;
                     case CueKind.Party:
+                        Tell(VoiceLine.Party, Sound.Party);
                         caption += " You found them all!";
                         break;
                 }
