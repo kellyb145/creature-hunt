@@ -158,23 +158,47 @@ namespace CreatureHunt.Tests
         }
 
         [Test]
-        public void All_floor_a_child_can_be_led_over_is_shown_to_the_grown_up()
+        public void From_every_colored_place_all_hints_lead_over_colored_floor_only()
         {
-            // As wide as half a square, right against furniture.
-            const float sliver = 0.07f;
+            foreach (PracticeRoom practice in PracticeRooms.All().Where(room => room.Name != "AlmostNothing"))
+            {
+                (int ways, int lines) = new Colors(Scanned(practice)).AssertAllHintsStayOnColor(practice.Name, eachStand: 7);
+                Assert.Greater(ways, 100, practice.Name);
+                Assert.Greater(lines, 100, practice.Name);
+            }
+        }
+
+        [Test]
+        public void Where_only_a_line_has_room_that_line_is_colored_and_the_way_keeps_to_it([Values(0f, 0.01f, -0.02f)] float beside)
+        {
+            // 0.45 m between two things, and more room before and behind them.
+            RoomModel room = RoomOf(Line(0, -2.5f, 2.5f), RoomModelTests.Flat("floor", SurfaceKind.Floor, 0, 0, 0, 6, 6),
+                RoomModelTests.Flat("stove", SurfaceKind.Other, 1.225f, 0.9f, 0, 2, 1), RoomModelTests.Flat("counter", SurfaceKind.Table, -1.225f, 0.9f, 0, 2, 1));
+            var colors = new Colors(room);
+            CollectionAssert.IsNotEmpty(colors.Yellow.Where(piece => piece.width == SafeWays.NarrowWidth));
+            SafeWay way = room.Ways.Find(new Vec3(beside, 1, 0), new Vec3(0, 0, 1.5f));
+            Assert.IsNotNull(way);
+            for (float along = 0; along <= way.Meters; along += 0.01f)
+                Assert.IsTrue(colors.Covers(way.At(along)), $"{along:0.00} m");
+            colors.AssertAllHintsStayOnColor("aisle", eachStand: 3);
+        }
+
+        [Test]
+        public void Yellow_keeps_its_distance_from_furniture_walls_and_drops()
+        {
             foreach (PracticeRoom practice in PracticeRooms.All().Where(room => room.Name != "AlmostNothing"))
             {
                 RoomModel room = Scanned(practice);
-                foreach ((Vec3 child, Vec3 here) in AllWays(room))
-                {
-                    // From right beside a drop a child is only led away, and that floor has no color. Nor is a child led to where
-                    // it already stands.
-                    if (!room.Ground.IsAwayFromDrops(here) || Flat.Distance(child, here) < 0.15f)
-                        continue;
-                    Assert.IsTrue(room.Ways.HidingPlaces.Any(place => IsIn(place, SafeGround.Grid + 0.01f, here))
-                        || room.Ways.OtherFloor.Any(place => IsIn(place, SafeWays.Grid + 2 * sliver, here)),
-                        $"{practice.Name}: from {child.X:0.00}, {child.Z:0.00} over {here.X:0.00}, {here.Z:0.00}");
-                }
+                foreach ((Vec3 middle, float width, float depth) in new Colors(room).Yellow)
+                    foreach ((float x, float z) in new[] { (0f, 0f), (1f, 1f), (1f, -1f), (-1f, 1f), (-1f, -1f) })
+                    {
+                        var p = new Vec3(middle.X + x * width / 2, 0, middle.Z + z * depth / 2);
+                        // Between things too close for a whole square there is only a line, 5 cm wide.
+                        float line = width < SafeWays.Grid || depth < SafeWays.Grid ? 0.026f : 0.001f;
+                        foreach (RoomSurface thing in room.Raised.Concat(room.Uprights))
+                            Assert.GreaterOrEqual(Flat.DistanceTo(thing, p), 0.2f - line, $"{practice.Name}: {thing.Id} at {p.X:0.00}, {p.Z:0.00}");
+                        Assert.IsTrue(room.Ground.IsAwayFromDrops(p, 0.5f - line), $"{practice.Name}: a drop at {p.X:0.00}, {p.Z:0.00}");
+                    }
             }
         }
 
@@ -187,7 +211,7 @@ namespace CreatureHunt.Tests
             var aisle = new Vec3(0, 0, 0);
             Assert.IsNotNull(room.Ways.Find(new Vec3(0, 1, -1.5f), new Vec3(0, 0, 1.5f)));
             Assert.IsFalse(room.Ways.HidingPlaces.Any(place => IsIn(place, SafeGround.Grid, aisle)));
-            Assert.IsTrue(room.Ways.OtherFloor.Any(place => IsIn(place, SafeWays.Grid + 0.001f, aisle)));
+            Assert.IsTrue(new Colors(room).Covers(aisle));
         }
 
         [Test]
@@ -216,7 +240,7 @@ namespace CreatureHunt.Tests
 
             Assert.IsNotEmpty(room.Ways.HidingPlaces);
             Assert.IsTrue(room.Ways.HidingPlaces.All(place => place.X > 0), "the side with more of them");
-            Assert.IsTrue(room.Ways.OtherFloor.All(place => place.X > 0));
+            Assert.IsTrue(room.Ways.OtherFloor.All(piece => piece.Middle.X > 0));
             foreach (Level level in new[] { Level.Easy, Level.Medium, Level.Hard })
                 for (int seed = 0; seed < 20; seed++)
                     Assert.IsTrue(HuntMaker.Make(room, level, 8, new Vec3(1.5f, 1.4f, 0), Species.All, seed, new List<Vec3>())
@@ -317,11 +341,11 @@ namespace CreatureHunt.Tests
             while (!room.Ways.Continue(40))
                 frames++;
             Assert.That(frames, Is.InRange(10, 60), "a grown-up needs at least 2 seconds to approve");
-            Assert.IsFalse(room.Ways.ContinueFloor(10));
+            Assert.IsFalse(room.Ways.ContinueFloor(5));
             frames = 1;
-            while (!room.Ways.ContinueFloor(10))
+            while (!room.Ways.ContinueFloor(5))
                 frames++;
-            Assert.That(frames, Is.InRange(5, 60));
+            Assert.That(frames, Is.InRange(3, 60));
         }
     }
 }

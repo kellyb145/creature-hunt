@@ -36,6 +36,22 @@ namespace CreatureHunt.Core
             new Vec3(a.X + (b.X - a.X) * part, a.Y + (b.Y - a.Y) * part, a.Z + (b.Z - a.Z) * part);
     }
 
+    /// <summary>A level rectangle of floor, along the grid.</summary>
+    public readonly struct FloorPiece
+    {
+        public readonly Vec3 Middle;
+
+        /// <summary>Along X and along Z.</summary>
+        public readonly float Width, Depth;
+
+        public FloorPiece(Vec3 middle, float width, float depth)
+        {
+            Middle = middle;
+            Width = width;
+            Depth = depth;
+        }
+    }
+
     /// <summary>
     /// Finds ways through a room that keep to the same ground as the footprints: floor that was seen, near where the grown-up
     /// walked, away from every drop, and never through a gate, a wall or furniture. When there is no such way there is none,
@@ -47,6 +63,9 @@ namespace CreatureHunt.Core
         // Half of SafeGround.Grid, so every place where a creature may be is a point of this grid too. A gap of 0.53 m
         // between two things is always found.
         public const float Grid = SafeGround.Grid / 2;
+
+        /// <summary>How wide the color is where a way has room for a line only.</summary>
+        public const float NarrowWidth = 0.05f;
 
         // Half of a child, who can also turn sideways.
         const float FromThings = SafeGround.WayFromThings;
@@ -65,6 +84,7 @@ namespace CreatureHunt.Core
         static readonly float[] CutsAcross = { 1.0f, 0.6f };
 
         const float LineStep = Grid / 2;
+        const float ColorStep = 0.01f;
         const float OnGrid = 0.001f;
 
         // A straight line is measured in pieces, so its cost is not exact.
@@ -97,7 +117,7 @@ namespace CreatureHunt.Core
         readonly bool[] isHidingPlace, isGreen;
 
         readonly List<Vec3> hidingPlaces = new List<Vec3>();
-        readonly List<Vec3> otherFloor = new List<Vec3>();
+        readonly List<FloorPiece> otherFloor = new List<FloorPiece>();
         readonly IEnumerator<bool> work, floorWork;
         bool isDone, isFloorDone;
 
@@ -112,11 +132,10 @@ namespace CreatureHunt.Core
         }
 
         /// <summary>
-        /// All other floor a child may be led over, as the middles of squares with a side of Grid: closer by furniture, and where a
-        /// child who strayed is led back. Floor within half a meter of a drop is left out. A child who stands there is only led
-        /// away from it, and a color would say the opposite.
+        /// All other floor that a hint can lead over from a hiding place or from this floor itself. A child who strayed to anywhere
+        /// else is led back over floor that is not in here: a color there would say that children belong there.
         /// </summary>
-        public IReadOnlyList<Vec3> OtherFloor
+        public IReadOnlyList<FloorPiece> OtherFloor
         {
             get
             {
@@ -222,45 +241,52 @@ namespace CreatureHunt.Core
             }
         }
 
+        // A way goes only through squares with four safe corners, or along a line between two safe points. Each value is one row.
         IEnumerable<bool> FindOtherFloor()
         {
-            for (int i = 0; i < isSafe.Length; i++)
+            for (int x = firstX; x < firstX + width; x++)
             {
-                if (IsUnderGreen(i))
-                    continue;
-                Vec3 p = PointAt(i);
-                if (isSafe[i])
+                for (int z = firstZ; z < firstZ + depth; z++)
                 {
-                    otherFloor.Add(p);
-                    continue;
+                    if (IsSafeSquare(x, z) && !IsUnderGreen(x, z))
+                        otherFloor.Add(new FloorPiece(PlaceOf(x + 0.5f, z + 0.5f), Grid, Grid));
+                    if (IsNarrowAlongX(x, z))
+                        otherFloor.Add(new FloorPiece(PlaceOf(x + 0.5f, z), Grid, NarrowWidth));
+                    if (IsNarrowAlongZ(x, z))
+                        otherFloor.Add(new FloorPiece(PlaceOf(x, z + 0.5f), NarrowWidth, Grid));
                 }
-                if (!room.Floors.Any(floor => floor.Covers(p)) || !IsNearSafe(i))
-                    continue;
-                if (room.Ground.IsAwayFromDrops(p) && StartAt(p).Points.Count > 0)
-                    otherFloor.Add(p);
                 yield return true;
             }
         }
 
-        // The square of a point can lie under up to four squares with a hiding place. A color is missing when one of them is.
-        bool IsUnderGreen(int point)
+        // The square between a point of the grid and the next ones.
+        bool IsSafeSquare(int x, int z) => IsSafe(x, z) && IsSafe(x + 1, z) && IsSafe(x, z + 1) && IsSafe(x + 1, z + 1);
+
+        // The line from a point to the next one, with nothing safe beside it.
+        bool IsNarrowAlongX(int x, int z) => IsSafe(x, z) && IsSafe(x + 1, z) && !IsSafeSquare(x, z) && !IsSafeSquare(x, z - 1);
+        bool IsNarrowAlongZ(int x, int z) => IsSafe(x, z) && IsSafe(x, z + 1) && !IsSafeSquare(x, z) && !IsSafeSquare(x - 1, z);
+
+        // Each small square is a quarter of one that a hiding place may have, whose middle is the corner with two even numbers.
+        bool IsUnderGreen(int x, int z) => Point((x + 1) & ~1, (z + 1) & ~1) is int place && place >= 0 && isHidingPlace[place];
+
+        // True on floor that is green or yellow for the grown-up.
+        bool IsColored(Vec3 p)
         {
-            int x = point / depth + firstX, z = point % depth + firstZ;
-            foreach (int placeX in new[] { x & ~1, (x + 1) & ~1 })
-                foreach (int placeZ in new[] { z & ~1, (z + 1) & ~1 })
-                    if (!(Point(placeX, placeZ) is int place && place >= 0 && isHidingPlace[place]))
-                        return false;
-            return true;
+            if (!IsKnown(p))
+                return false;
+            int x = (int)Math.Floor(p.X / Grid), z = (int)Math.Floor(p.Z / Grid), lineX = Index(p.X), lineZ = Index(p.Z);
+            return IsUnderGreen(x, z) || IsPlaceSafe(p)
+                || Math.Abs(p.Z - lineZ * Grid) <= NarrowWidth / 2 && IsNarrowAlongX(x, lineZ)
+                || Math.Abs(p.X - lineX * Grid) <= NarrowWidth / 2 && IsNarrowAlongZ(lineX, z);
         }
 
-        bool IsNearSafe(int point)
+        bool IsLineColored(Vec3 a, Vec3 b)
         {
-            int reach = (int)Math.Ceiling(LongestWayBack / Grid);
-            for (int x = -reach; x <= reach; x++)
-                for (int z = -reach; z <= reach; z++)
-                    if (Beside(point, x, z) is int other && other >= 0 && isSafe[other])
-                        return true;
-            return false;
+            int parts = Math.Max(1, (int)Math.Ceiling(Flat.Distance(a, b) / ColorStep));
+            for (int i = 0; i <= parts; i++)
+                if (!IsColored(SafeWay.Between(a, b, (float)i / parts)))
+                    return false;
+            return true;
         }
 
         // The safe points right beside a safe point, and whether they lie across a corner. Past a corner only when both points
@@ -407,12 +433,13 @@ namespace CreatureHunt.Core
 
         SafeWay CutAcross(SafeWay way)
         {
+            bool staysOnColor = IsColored(way.Points[0]);
             foreach (float meters in CutsAcross)
             {
                 if (meters >= way.Meters)
                     continue;
                 Vec3 to = way.At(meters);
-                if (!room.Ground.CanGoBack(way.Points[0], to))
+                if (staysOnColor && !IsLineColored(way.Points[0], to) || !room.Ground.CanGoBack(way.Points[0], to))
                     continue;
                 var shorter = new List<Vec3> { way.Points[0], to };
                 float passed = 0;
@@ -442,7 +469,8 @@ namespace CreatureHunt.Core
             return best;
         }
 
-        // From beside a wall, or from floor that nobody checked: straight back to the nearest safe points.
+        // From beside a wall, or from floor that nobody checked: straight back to the nearest safe points. Who stands on a color
+        // stays on it.
         void FindWaysBack(Start start)
         {
             int middleX = Index(start.From.X), middleZ = Index(start.From.Z), reach = (int)Math.Ceiling(LongestWayBack / Grid);
@@ -458,29 +486,52 @@ namespace CreatureHunt.Core
                         near.Add((meters, point));
                 }
             near.Sort();
+            bool staysOnColor = IsColored(start.From);
             float nearest = float.PositiveInfinity;
             foreach ((float meters, int point) in near.Take(MostWaysBackTried))
             {
                 if (meters > nearest + WayBackSpread)
                     break;
-                if (!room.Ground.CanGoBack(start.From, PointAt(point)))
+                if (staysOnColor && !IsLineColored(start.From, PointAt(point)) || !room.Ground.CanGoBack(start.From, PointAt(point)))
                     continue;
                 nearest = Math.Min(nearest, meters);
                 start.Points.Add(point);
             }
         }
 
-        // Every point of the grid round the line is safe. As those keep their distance, the line keeps nearly the same.
+        // Every point of the grid round the line is safe. As those keep their distance, the line keeps nearly the same. It is
+        // looked at once in each square it goes through, so that it cannot cut a corner between two looks.
         bool IsLineSafe(Vec3 a, Vec3 b)
         {
-            int parts = Math.Max(1, (int)Math.Ceiling(Flat.Distance(a, b) / LineStep));
-            for (int i = 0; i <= parts; i++)
+            if (!IsPlaceSafe(a) || !IsPlaceSafe(b))
+                return false;
+            float meters = Flat.Distance(a, b);
+            for (float at = 0; at < 1;)
             {
-                (int x1, int x2, int z1, int z2) = Square(SafeWay.Between(a, b, (float)i / parts));
-                if (!IsSafe(x1, z1) || !IsSafe(x2, z1) || !IsSafe(x1, z2) || !IsSafe(x2, z2))
+                float next = Math.Min(1, Math.Min(NextCrossing(a.X, b.X, at), NextCrossing(a.Z, b.Z, at)));
+                // Less than a millimeter is only the rounding where two lines of the grid meet.
+                if ((next - at) * meters > OnGrid && !IsPlaceSafe(SafeWay.Between(a, b, (at + next) / 2)))
                     return false;
+                at = next;
             }
             return true;
+        }
+
+        // How far along from one number to another, from 0 to 1, the next line of the grid is crossed.
+        static float NextCrossing(float from, float to, float at)
+        {
+            const float past = 1e-5f;
+            float here = (from + (to - from) * at) / Grid, along = (to - from) / Grid;
+            if (Math.Abs(along) < past)
+                return 1;
+            float line = along > 0 ? (float)Math.Floor(here + past) + 1 : (float)Math.Ceiling(here - past) - 1;
+            return Math.Max(at + past, (line - from / Grid) / along);
+        }
+
+        bool IsPlaceSafe(Vec3 p)
+        {
+            (int x1, int x2, int z1, int z2) = Square(p);
+            return IsSafe(x1, z1) && IsSafe(x2, z1) && IsSafe(x1, z2) && IsSafe(x2, z2);
         }
 
         bool IsSafe(int x, int z) => Point(x, z) is int point && point >= 0 && isSafe[point];
@@ -521,6 +572,8 @@ namespace CreatureHunt.Core
 
         int Beside(int point, int x, int z) => Point(point / depth + firstX + x, point % depth + firstZ + z);
 
-        Vec3 PointAt(int point) => new Vec3((point / depth + firstX) * Grid, room.FloorY ?? 0, (point % depth + firstZ) * Grid);
+        Vec3 PointAt(int point) => PlaceOf(point / depth + firstX, point % depth + firstZ);
+
+        Vec3 PlaceOf(float x, float z) => new Vec3(x * Grid, room.FloorY ?? 0, z * Grid);
     }
 }

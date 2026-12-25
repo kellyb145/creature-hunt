@@ -19,6 +19,7 @@ namespace CreatureHunt.Tests
         const int RoomsWithJumps = 40;
         const int RoomsWithChild = 260, FirstRoomWithChild = 200000;
         const int FirstRoomWithJumps = 100000;
+        const int RoomsWithColors = 100;
         const double Slack = 0.03;
 
         // Half the widest gap between two pieces of floor that may lie under a bush, log or box.
@@ -677,6 +678,29 @@ namespace CreatureHunt.Tests
             Console.WriteLine($"{played} rounds, {shifts} lost places");
             Assert.Greater(played, RoomsWithJumps / 5);
             Assert.Greater(shifts, RoomsWithJumps / 2);
+        }
+
+        [Test]
+        public void From_every_color_all_hints_stay_on_colors_in_any_random_room()
+        {
+            int ways = 0, lines = 0, rooms = 0;
+            for (int seed = 0; seed < RoomsWithColors; seed++)
+            {
+                World world = Make(new Random(seed));
+                var safe = new SafeArea();
+                foreach ((double x, double z) in world.Walk)
+                    safe.AddStep(new Vec3((float)x, 0, (float)z));
+                var room = new RoomModel(world.Surfaces(), safe);
+                if (room.Ways.HidingPlaces.Count == 0)
+                    continue;
+                rooms++;
+                (int w, int l) = new Colors(room).AssertAllHintsStayOnColor("room " + seed, eachStand: 7, eachPlace: 11);
+                ways += w;
+                lines += l;
+            }
+            Console.WriteLine($"{rooms} rooms: {ways} ways and {lines} straight lines, all on a color");
+            Assert.Greater(rooms, RoomsWithColors / 5);
+            Assert.Greater(ways, 1000);
         }
 
         [Test]
