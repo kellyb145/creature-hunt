@@ -55,6 +55,10 @@ namespace CreatureHunt.Core
         readonly List<Vec3> places = new List<Vec3>();
         readonly HashSet<(float x, float z)> placesForProps = new HashSet<(float, float)>();
         readonly IEnumerator<bool> work;
+
+        // Used again each time by CanGoBack.
+        readonly List<Vec3> edgesNear = new List<Vec3>();
+        readonly List<(RoomSurface thing, float keep)> thingsNear = new List<(RoomSurface, float)>();
         bool isDone;
 
         /// <summary>
@@ -133,7 +137,7 @@ namespace CreatureHunt.Core
                 {
                     double away = PropReach * part / 3;
                     var point = new Vec3((float)(p.X + away * Math.Cos(angle)), 0, (float)(p.Z + away * Math.Sin(angle)));
-                    if (!room.Floors.Any(floor => floor.Covers(point)))
+                    if (!IsOver(room.Floors, point))
                         return false;
                 }
             }
@@ -141,13 +145,48 @@ namespace CreatureHunt.Core
         }
 
         /// <summary>True for open floor near the walk and away from every drop, where a child may be led along.</summary>
-        internal bool CanStep(Vec3 p) => !room.Raised.Any(surface => surface.Covers(p)) && IsOverFloor(p);
+        internal bool CanStep(Vec3 p) => !IsOver(room.Raised, p) && IsOverFloor(p);
+
+        // What is asked many times in a frame is written with plain loops: a lambda would leave some memory behind each time.
+        internal static bool IsOver(IReadOnlyList<RoomSurface> surfaces, Vec3 p) => FirstUnder(surfaces, p) != null;
+
+        static RoomSurface FirstUnder(IReadOnlyList<RoomSurface> surfaces, Vec3 p)
+        {
+            for (int i = 0; i < surfaces.Count; i++)
+                if (surfaces[i].Covers(p))
+                    return surfaces[i];
+            return null;
+        }
+
+        static bool CrossesAny(IReadOnlyList<RoomSurface> uprights, Vec3 a, Vec3 b)
+        {
+            for (int i = 0; i < uprights.Count; i++)
+                if (Flat.Crosses(a, b, uprights[i]))
+                    return true;
+            return false;
+        }
+
+        static bool GoesOverAny(IReadOnlyList<RoomSurface> surfaces, Vec3 a, Vec3 b)
+        {
+            for (int i = 0; i < surfaces.Count; i++)
+                if (Flat.GoesOver(a, b, surfaces[i].Outline))
+                    return true;
+            return false;
+        }
+
+        bool IsStepWithin(Vec3 p, float distance)
+        {
+            foreach (Vec3 step in steps)
+                if (Flat.Distance(step, p) <= distance)
+                    return true;
+            return false;
+        }
 
         /// <summary>True over floor that was seen, near the walk and away from every drop, also where furniture stands on it.</summary>
         internal bool IsOverFloor(Vec3 p)
         {
             Continue(int.MaxValue);
-            return room.Safe.Contains(p) && room.Floors.Any(floor => floor.Covers(p)) && IsAwayFromDrops(p);
+            return room.Safe.Contains(p) && IsOver(room.Floors, p) && IsAwayFromDrops(p);
         }
 
         /// <summary>
@@ -157,30 +196,43 @@ namespace CreatureHunt.Core
         internal bool CanGoBack(Vec3 from, Vec3 to)
         {
             Continue(int.MaxValue);
-            if (room.Uprights.Any(upright => Flat.Crosses(from, to, upright))
-                || room.Raised.Any(surface => Flat.GoesOver(from, to, surface.Outline))
-                || room.Lower.Any(surface => Flat.GoesOver(from, to, surface.Outline))
+            if (CrossesAny(room.Uprights, from, to) || GoesOverAny(room.Raised, from, to) || GoesOverAny(room.Lower, from, to)
                 || !HasFloorAllTheWay(from, to, NoSurfaces))
                 return false;
             float length = Flat.Distance(from, to);
-            List<Vec3> edgesNear = edges.Where(edge => Flat.Distance(edge, from) <= length + FromDrops).ToList();
-            List<(RoomSurface thing, float keep)> things = room.Raised.Concat(room.Uprights).Where(thing => !thing.IsFar(from, length + WayFromThings))
-                .Select(thing => (thing, Math.Min(WayFromThings, Flat.DistanceTo(thing, from)))).ToList();
+            edgesNear.Clear();
+            foreach (Vec3 edge in edges)
+                if (Flat.Distance(edge, from) <= length + FromDrops)
+                    edgesNear.Add(edge);
+            thingsNear.Clear();
+            AddNear(room.Raised, from, length);
+            AddNear(room.Uprights, from, length);
             int parts = Math.Max(1, (int)Math.Ceiling(length / 0.1f));
             for (int i = 1; i <= parts; i++)
             {
                 Vec3 here = SafeWay.Between(from, to, (float)i / parts);
                 // An unknown distance is not far enough.
-                if (things.Any(near => !(Flat.DistanceTo(near.thing, here) >= near.keep - Rounding)))
-                    return false;
+                foreach ((RoomSurface thing, float keep) in thingsNear)
+                    if (!(Flat.DistanceTo(thing, here) >= keep - Rounding))
+                        return false;
                 // So far from the walk nobody looked for edges.
-                if (!steps.Any(step => Flat.Distance(step, here) <= EdgesKnownWithin - FromDrops) && !room.Floors.Any(floor => IsInside(floor, here, FromDrops)))
+                if (!IsStepWithin(here, EdgesKnownWithin - FromDrops) && FloorAt(here, FromDrops) == null)
                     return false;
-                if (edgesNear.Any(edge => Flat.Distance(edge, here) < Math.Min(FromDrops, Flat.Distance(edge, from)) - Rounding && !IsWalledOff(here, edge, FromDrops))
-                    || room.Lower.Any(drop => Flat.DistanceTo(drop, here) < Math.Min(FromDrops, Flat.DistanceTo(drop, from)) - Rounding))
-                    return false;
+                foreach (Vec3 edge in edgesNear)
+                    if (Flat.Distance(edge, here) < Math.Min(FromDrops, Flat.Distance(edge, from)) - Rounding && !IsWalledOff(here, edge, FromDrops))
+                        return false;
+                for (int drop = 0; drop < room.Lower.Count; drop++)
+                    if (Flat.DistanceTo(room.Lower[drop], here) < Math.Min(FromDrops, Flat.DistanceTo(room.Lower[drop], from)) - Rounding)
+                        return false;
             }
             return true;
+        }
+
+        void AddNear(IReadOnlyList<RoomSurface> things, Vec3 from, float length)
+        {
+            for (int i = 0; i < things.Count; i++)
+                if (!things[i].IsFar(from, length + WayFromThings))
+                    thingsNear.Add((things[i], Math.Min(WayFromThings, Flat.DistanceTo(things[i], from))));
         }
 
         /// <summary>Every point of the grid within reach of the walk, safe or not, at the height of the floor.</summary>
@@ -206,9 +258,15 @@ namespace CreatureHunt.Core
             && IsClear(room.TallUprights, p, BodyRadius)
             && IsAwayFromDrops(p);
 
-        public bool IsAwayFromDrops(Vec3 p, float distance = FromDrops) =>
-            IsClear(room.Lower, p, distance)
-            && !edges.Any(edge => Flat.Distance(edge, p) < distance - Rounding && !IsWalledOff(p, edge, distance));
+        public bool IsAwayFromDrops(Vec3 p, float distance = FromDrops)
+        {
+            if (!IsClear(room.Lower, p, distance))
+                return false;
+            foreach (Vec3 edge in edges)
+                if (Flat.Distance(edge, p) < distance - Rounding && !IsWalledOff(p, edge, distance))
+                    return false;
+            return true;
+        }
 
         /// <summary>
         /// How far in over or under furniture a place is, from the side where someone walked: 0 on open floor. Nothing when
@@ -219,18 +277,16 @@ namespace CreatureHunt.Core
             List<RoomSurface> around = room.Raised.Where(surface => surface.Covers(p)).ToList();
             List<RoomSurface> inTheWay = room.Raised.Except(around).Where(surface => !surface.IsFar(p, SafeArea.Reach)).ToList();
             List<RoomSurface> uprights = room.Uprights.Where(surface => !surface.IsFar(p, SafeArea.Reach)).ToList();
-            List<Vec3> edgesNear = null;
+            List<RoomSurface> lower = room.Lower.Where(surface => !surface.IsFar(p, SafeArea.Reach)).ToList();
+            List<Vec3> edgesInReach = null;
             float? best = null;
             foreach (Vec3 step in steps.Where(step => Flat.Distance(step, p) <= SafeArea.Reach).OrderBy(step => Flat.Distance(step, p)))
             {
-                if (around.Any(surface => surface.Covers(step))
-                    || uprights.Any(upright => Flat.Crosses(step, p, upright))
-                    || inTheWay.Any(surface => Flat.GoesOver(step, p, surface.Outline))
-                    || room.Lower.Any(surface => !surface.IsFar(p, SafeArea.Reach) && Flat.GoesOver(step, p, surface.Outline))
+                if (IsOver(around, step) || CrossesAny(uprights, step, p) || GoesOverAny(inTheWay, step, p) || GoesOverAny(lower, step, p)
                     || !HasFloorAllTheWay(step, p, around))
                     continue;
-                edgesNear ??= edges.Where(edge => Flat.Distance(edge, p) <= SafeArea.Reach + WayFromDrops).ToList();
-                if (edgesNear.Any(edge => IsTooNear(step, p, edge)))
+                edgesInReach ??= edges.FindAll(edge => Flat.Distance(edge, p) <= SafeArea.Reach + WayFromDrops);
+                if (IsTooNearAny(edgesInReach, step, p))
                     continue;
                 float metersIn = around.Count == 0 ? 0f : LastInside(around, p, step);
                 if (best == null || metersIn < best)
@@ -241,10 +297,12 @@ namespace CreatureHunt.Core
             return best;
         }
 
-        internal static bool IsClear(IEnumerable<RoomSurface> things, Vec3 p, float distance)
+        internal static bool IsClear(IEnumerable<RoomSurface> things, Vec3 p, float distance) => IsClear(things.ToList(), p, distance);
+
+        internal static bool IsClear(IReadOnlyList<RoomSurface> things, Vec3 p, float distance)
         {
-            foreach (RoomSurface thing in things)
-                if (!thing.IsFar(p, distance) && !(Flat.DistanceTo(thing, p) >= distance - Rounding)) // an unknown distance is not clear
+            for (int i = 0; i < things.Count; i++)
+                if (!things[i].IsFar(p, distance) && !(Flat.DistanceTo(things[i], p) >= distance - Rounding)) // an unknown distance is not clear
                     return false;
             return true;
         }
@@ -253,7 +311,21 @@ namespace CreatureHunt.Core
             surface.Covers(p) && Flat.EdgeDistance(surface.Outline, p) >= margin - Rounding;
 
         // The piece of floor a creature fits on here.
-        RoomSurface FloorAt(Vec3 p) => room.Floors.FirstOrDefault(floor => IsInside(floor, p, BodyRadius));
+        RoomSurface FloorAt(Vec3 p, float margin = BodyRadius)
+        {
+            for (int i = 0; i < room.Floors.Count; i++)
+                if (IsInside(room.Floors[i], p, margin))
+                    return room.Floors[i];
+            return null;
+        }
+
+        static bool IsTooNearAny(List<Vec3> edges, Vec3 step, Vec3 p)
+        {
+            foreach (Vec3 edge in edges)
+                if (IsTooNear(step, p, edge))
+                    return true;
+            return false;
+        }
 
         static bool IsTooNear(Vec3 step, Vec3 p, Vec3 edge)
         {
@@ -280,7 +352,7 @@ namespace CreatureHunt.Core
                 float part = parts == 0 ? 0 : (float)i / parts;
                 var here = new Vec3(step.X + (p.X - step.X) * part, 0, step.Z + (p.Z - step.Z) * part);
                 if (floor == null || !floor.Covers(here))
-                    floor = room.Floors.FirstOrDefault(surface => surface.Covers(here)) ?? around.FirstOrDefault(surface => surface.Covers(here));
+                    floor = FirstUnder(room.Floors, here) ?? FirstUnder(around, here);
                 missing = floor != null ? 0 : missing + distance / parts;
                 if (missing > SmallHole + Rounding)
                     return false;
@@ -308,7 +380,7 @@ namespace CreatureHunt.Core
                 }
         }
 
-        bool IsNearWalk(Vec3 p) => steps.Any(step => Flat.Distance(step, p) <= EdgesKnownWithin);
+        bool IsNearWalk(Vec3 p) => IsStepWithin(p, EdgesKnownWithin);
 
         // Points along the outline, and the direction of the outline there. Each side starts just past its corner and
         // ends just before the next, where it is clear which way is out.
@@ -341,20 +413,29 @@ namespace CreatureHunt.Core
             foreach (float distance in AcrossHole)
             {
                 Vec3 past = Past(side, distance);
-                if (room.TallUprights.Any(wall => Flat.Crosses(point, past, wall)))
+                if (CrossesAny(room.TallUprights, point, past))
                     return true;
-                if (room.Lower.Any(surface => surface.Covers(past)))
+                if (IsOver(room.Lower, past))
                     return false;
-                if (room.Floors.Any(surface => surface.Covers(past)) || standing.Any(surface => surface.Covers(past)))
+                if (IsOver(room.Floors, past) || IsOver(standing, past))
                     return true;
             }
             return false;
         }
 
         // A wall between a place and an edge counts only when the way round its nearer end is long enough too.
-        bool IsWalledOff(Vec3 p, Vec3 edge, float distance) => room.TallUprights.Any(wall => !wall.IsFar(p, distance) && Flat.Crosses(p, edge, wall)
-            && Flat.Distance(p, wall.End1) + Flat.Distance(wall.End1, edge) >= distance
-            && Flat.Distance(p, wall.End2) + Flat.Distance(wall.End2, edge) >= distance);
+        bool IsWalledOff(Vec3 p, Vec3 edge, float distance)
+        {
+            for (int i = 0; i < room.TallUprights.Count; i++)
+            {
+                RoomSurface wall = room.TallUprights[i];
+                if (!wall.IsFar(p, distance) && Flat.Crosses(p, edge, wall)
+                    && Flat.Distance(p, wall.End1) + Flat.Distance(wall.End1, edge) >= distance
+                    && Flat.Distance(p, wall.End2) + Flat.Distance(wall.End2, edge) >= distance)
+                    return true;
+            }
+            return false;
+        }
 
         // Goes from p toward the step in centimeters and gives the last place still over or under one of the surfaces.
         static float LastInside(List<RoomSurface> around, Vec3 p, Vec3 step)
@@ -365,7 +446,7 @@ namespace CreatureHunt.Core
             {
                 float part = along / distance;
                 var here = new Vec3(p.X + (step.X - p.X) * part, 0, p.Z + (step.Z - p.Z) * part);
-                if (around.Any(surface => surface.Covers(here)))
+                if (IsOver(around, here))
                     last = along;
             }
             return last;

@@ -30,7 +30,9 @@ namespace CreatureHunt.Ar
 
         readonly RoomWatch watch = new RoomWatch();
         IReadOnlyList<RoomSurface> surfaces = new List<RoomSurface>();
-        IReadOnlyList<ARAnchor> watched = new ARAnchor[0];
+        ARAnchor[] watched = new ARAnchor[0];
+        Vec3[] watchedPlaces = new Vec3[0];
+        IEnumerable<(ulong, ulong)> planeIds;
         bool surfacesChanged;
         long picture;
 
@@ -44,9 +46,17 @@ namespace CreatureHunt.Ar
         /// <summary>True once the iPad has named at least one surface.</summary>
         public bool HasLabels => surfaces.Any(surface => surface.Kind != SurfaceKind.Other);
 
-        public IReadOnlyList<Vec3> WatchedPlaces => watched
-            .Select(anchor => anchor == null ? new Vec3(float.NaN, float.NaN, float.NaN) : RoomSpace.ToCore(Space.InverseTransformPoint(anchor.transform.position)))
-            .ToList();
+        /// <summary>The same list each time, with new places in it: this is asked in every frame.</summary>
+        public IReadOnlyList<Vec3> WatchedPlaces
+        {
+            get
+            {
+                for (int i = 0; i < watched.Length; i++)
+                    watchedPlaces[i] = watched[i] == null ? new Vec3(float.NaN, float.NaN, float.NaN)
+                        : RoomSpace.ToCore(Space.InverseTransformPoint(watched[i].transform.position));
+                return watchedPlaces;
+            }
+        }
 
         /// <summary>ARKit holds each anchor to its spot of the real room, also when it corrects its map.</summary>
         public void Watch(IReadOnlyList<Vec3> places)
@@ -56,6 +66,7 @@ namespace CreatureHunt.Ar
                     anchors.TryRemoveAnchor(anchor);
             var next = new ARAnchor[places?.Count ?? 0];
             watched = next;
+            watchedPlaces = new Vec3[next.Length];
             for (int i = 0; i < next.Length; i++)
                 AddAnchor(next, i, Space.TransformPoint(RoomSpace.ToUnity(places[i])));
         }
@@ -162,7 +173,7 @@ namespace CreatureHunt.Ar
             bool startingOver = running && !tracking && TrackingReport.IsStartingOver(subsystem.notTrackingReason);
             int room = watch.RoomNumber;
             bool wasTracking = watch.IsTracking;
-            watch.Tick(Time.realtimeSinceStartupAsDouble, new MapReport(running, tracking, startingOver, picture), PlaneIds());
+            watch.Tick(Time.realtimeSinceStartupAsDouble, new MapReport(running, tracking, startingOver, picture), planeIds ??= PlaneIds());
             if (surfacesChanged || room != watch.RoomNumber || wasTracking != watch.IsTracking)
                 ReadSurfaces();
         }
@@ -178,6 +189,7 @@ namespace CreatureHunt.Ar
             surfacesChanged = true;
         }
 
+        // Goes through them only when it is asked to, so one is enough for all frames.
         IEnumerable<(ulong, ulong)> PlaneIds()
         {
             foreach (ARPlane plane in planes.trackables)

@@ -89,6 +89,7 @@ namespace CreatureHunt.Core
 
         // A straight line is measured in pieces, so its cost is not exact.
         const float CostRounding = 0.05f;
+        static readonly (int x, int z)[] AcrossHole = { (1, 0), (0, 1), (1, 1), (1, -1) };
         static readonly (int x, int z)[] Sides = { (1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (1, -1), (-1, 1), (-1, -1) };
 
         /// <summary>A creature's place, with how far it is from every point of the grid.</summary>
@@ -119,6 +120,11 @@ namespace CreatureHunt.Core
         readonly List<Vec3> hidingPlaces = new List<Vec3>();
         readonly List<FloorPiece> otherFloor = new List<FloorPiece>();
         readonly IEnumerator<bool> work, floorWork;
+
+        // Used again each time.
+        readonly Start start = new Start();
+        readonly List<(float meters, int point)> near = new List<(float, int)>();
+        readonly List<Vec3> all = new List<Vec3>();
         bool isDone, isFloorDone;
 
         /// <summary>The places of SafeGround between which a child can walk safely. Creatures hide nowhere else.</summary>
@@ -189,7 +195,7 @@ namespace CreatureHunt.Core
                 Vec3 p = PointAt(i);
                 if (!room.Safe.Contains(p))
                     continue;
-                isSafe[i] = (room.Floors.Any(floor => floor.Covers(p)) || IsSmallHole(p))
+                isSafe[i] = (SafeGround.IsOver(room.Floors, p) || IsSmallHole(p))
                     && SafeGround.IsClear(room.Raised, p, FromThings)
                     && SafeGround.IsClear(room.Uprights, p, FromThings)
                     && room.Ground.IsAwayFromDrops(p);
@@ -211,12 +217,17 @@ namespace CreatureHunt.Core
                 groups[first] = ++count;
                 open.Push(first);
                 while (open.Count > 0)
-                    foreach ((int next, bool _) in Around(open.Pop()))
-                        if (groups[next] == 0)
-                        {
-                            groups[next] = count;
-                            open.Push(next);
-                        }
+                {
+                    int point = open.Pop();
+                    for (int side = 0; side < Sides.Length; side++)
+                    {
+                        int next = SafeBeside(point, side);
+                        if (next < 0 || groups[next] != 0)
+                            continue;
+                        groups[next] = count;
+                        open.Push(next);
+                    }
+                }
             }
             var places = new List<Vec3>[count + 1];
             foreach (Vec3 place in room.Ground.Places)
@@ -289,19 +300,16 @@ namespace CreatureHunt.Core
             return true;
         }
 
-        // The safe points right beside a safe point, and whether they lie across a corner. Past a corner only when both points
-        // beside it are safe too.
-        IEnumerable<(int point, bool isCorner)> Around(int point)
+        static bool IsCorner(int side) => Sides[side].x != 0 && Sides[side].z != 0;
+
+        // The safe point on one of the sides of a safe point, or -1. Past a corner only when both points beside it are safe too.
+        int SafeBeside(int point, int side)
         {
-            foreach ((int x, int z) in Sides)
-            {
-                int next = Beside(point, x, z);
-                if (next < 0 || !isSafe[next])
-                    continue;
-                bool isCorner = x != 0 && z != 0;
-                if (!isCorner || isSafe[Beside(point, x, 0)] && isSafe[Beside(point, 0, z)])
-                    yield return (next, isCorner);
-            }
+            (int x, int z) = Sides[side];
+            int next = Beside(point, x, z);
+            if (next < 0 || !isSafe[next])
+                return -1;
+            return !IsCorner(side) || isSafe[Beside(point, x, 0)] && isSafe[Beside(point, 0, z)] ? next : -1;
         }
 
         /// <summary>
@@ -335,9 +343,12 @@ namespace CreatureHunt.Core
             {
                 (float cost, int point) nearest = open.Min;
                 open.Remove(nearest);
-                foreach ((int next, bool isCorner) in Around(nearest.point))
+                for (int side = 0; side < Sides.Length; side++)
                 {
-                    float meters = isCorner ? Grid * 1.41421356f : Grid;
+                    int next = SafeBeside(nearest.point, side);
+                    if (next < 0)
+                        continue;
+                    float meters = IsCorner(side) ? Grid * 1.41421356f : Grid;
                     float cost = nearest.cost + meters * (Weight(nearest.point) + Weight(next)) / 2;
                     if (cost >= goal.Cost[next])
                         continue;
@@ -363,11 +374,14 @@ namespace CreatureHunt.Core
             return cost * meters / parts;
         }
 
+        /// <summary>Good until the next call, which uses the same one again: it is asked for with nearly every step of the child.</summary>
         internal Start StartAt(Vec3 from)
         {
             Continue(int.MaxValue);
+            start.From = from;
+            start.IsOnSafeGround = false;
+            start.Points.Clear();
             // A place that is no number is nowhere.
-            var start = new Start { From = from };
             if (!IsKnown(from))
                 return start;
             start.IsOnSafeGround = IsLineSafe(from, from);
@@ -400,7 +414,7 @@ namespace CreatureHunt.Core
             int first = goal == null ? -1 : Best(start, goal);
             if (first < 0)
                 return null;
-            var all = new List<Vec3>();
+            all.Clear();
             for (int point = first; point >= 0; point = goal.Next[point])
                 all.Add(PointAt(point));
             all.Add(goal.Place);
@@ -474,7 +488,7 @@ namespace CreatureHunt.Core
         void FindWaysBack(Start start)
         {
             int middleX = Index(start.From.X), middleZ = Index(start.From.Z), reach = (int)Math.Ceiling(LongestWayBack / Grid);
-            var near = new List<(float meters, int point)>();
+            near.Clear();
             for (int x = middleX - reach; x <= middleX + reach; x++)
                 for (int z = middleZ - reach; z <= middleZ + reach; z++)
                 {
@@ -488,8 +502,9 @@ namespace CreatureHunt.Core
             near.Sort();
             bool staysOnColor = IsColored(start.From);
             float nearest = float.PositiveInfinity;
-            foreach ((float meters, int point) in near.Take(MostWaysBackTried))
+            for (int i = 0; i < near.Count && i < MostWaysBackTried; i++)
             {
+                (float meters, int point) = near[i];
                 if (meters > nearest + WayBackSpread)
                     break;
                 if (staysOnColor && !IsLineColored(start.From, PointAt(point)) || !room.Ground.CanGoBack(start.From, PointAt(point)))
@@ -547,13 +562,13 @@ namespace CreatureHunt.Core
         bool IsSmallHole(Vec3 p)
         {
             const int parts = 20;
-            foreach ((int x, int z) in new[] { (1, 0), (0, 1), (1, 1), (1, -1) })
+            foreach ((int x, int z) in AcrossHole)
                 for (int part = 1; part < parts; part++)
                 {
                     float before = SafeGround.SmallHole * part / parts, after = SafeGround.SmallHole - before, length = x != 0 && z != 0 ? 0.70710678f : 1;
                     var a = new Vec3(p.X + x * before * length, p.Y, p.Z + z * before * length);
                     var b = new Vec3(p.X - x * after * length, p.Y, p.Z - z * after * length);
-                    if (room.Floors.Any(floor => floor.Covers(a)) && room.Floors.Any(floor => floor.Covers(b)))
+                    if (SafeGround.IsOver(room.Floors, a) && SafeGround.IsOver(room.Floors, b))
                         return true;
                 }
             return false;

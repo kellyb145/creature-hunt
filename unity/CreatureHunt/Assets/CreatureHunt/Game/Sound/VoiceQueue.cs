@@ -34,6 +34,8 @@ namespace CreatureHunt.Game
             }
         }
 
+        static readonly Predicate<VoiceLine> IsNoWarning = line => !VoiceLines.IsWarning(line), IsInvitation = VoiceLines.IsInvitation;
+
         readonly IVoice voice;
         readonly List<Waiting> waiting = new List<Waiting>();
         readonly Dictionary<VoiceLine, double> saidAt = new Dictionary<VoiceLine, double>();
@@ -101,7 +103,10 @@ namespace CreatureHunt.Game
 
         public void Tick(double now)
         {
-            waiting.RemoveAll(line => now - line.Since > LongestWait && !VoiceLines.IsWarning(line.Line));
+            // Asked in every frame, so without a lambda, which would leave some memory behind each time.
+            for (int i = waiting.Count - 1; i >= 0; i--)
+                if (now - waiting[i].Since > LongestWait && !VoiceLines.IsWarning(waiting[i].Line))
+                    waiting.RemoveAt(i);
             if (waiting.Count == 0 || IsSpeaking(now))
                 return;
             Waiting next = waiting[0];
@@ -110,14 +115,16 @@ namespace CreatureHunt.Game
         }
 
         /// <summary>What was being talked about is over. Only warnings are still said, and said to their end.</summary>
-        public void EndTalk(double now) => End(line => !VoiceLines.IsWarning(line), now);
+        public void EndTalk(double now) => End(IsNoWarning, now);
 
         /// <summary>There is nothing to walk to now, so nothing may make a child walk.</summary>
-        public void EndInvitations(double now) => End(VoiceLines.IsInvitation, now);
+        public void EndInvitations(double now) => End(IsInvitation, now);
 
         void End(Predicate<VoiceLine> isOver, double now)
         {
-            waiting.RemoveAll(other => isOver(other.Line));
+            for (int i = waiting.Count - 1; i >= 0; i--)
+                if (isOver(waiting[i].Line))
+                    waiting.RemoveAt(i);
             if (!IsSpeaking(now) || !isOver(current))
                 return;
             currentSince = double.NegativeInfinity;

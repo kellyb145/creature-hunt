@@ -109,8 +109,18 @@ namespace CreatureHunt.Core
             return true;
         }
 
-        bool HasWay(int creatureId, SafeWays.Start start) =>
-            goals.TryGetValue(creatureId, out SafeWays.Goal goal) && !float.IsPositiveInfinity(room.Ways.MetersTo(start, goal));
+        bool HasWay(int creatureId, SafeWays.Start start) => !float.IsPositiveInfinity(MetersTo(creatureId, start));
+
+        float MetersTo(int creatureId, SafeWays.Start start) =>
+            goals.TryGetValue(creatureId, out SafeWays.Goal goal) ? room.Ways.MetersTo(start, goal) : float.PositiveInfinity;
+
+        HiddenCreature Find(int creatureId)
+        {
+            for (int i = 0; i < round.Creatures.Count; i++)
+                if (round.Creatures[i].Id == creatureId)
+                    return round.Creatures[i];
+            throw new InvalidOperationException("The hints lead to a creature that is not in this round.");
+        }
 
         /// <summary>Works out the ways to all creatures of a new round, so that it need not be done while the child plays.</summary>
         public void Prepare(HuntRound round, RoomModel room)
@@ -150,7 +160,7 @@ namespace CreatureHunt.Core
 
             LevelRules rules = LevelRules.For(level);
             bool helps = wantedId != null || now - waitsSince >= rules.ArrowAfterSeconds;
-            HiddenCreature target = round.Creatures.First(creature => creature.Id == targetId);
+            HiddenCreature target = Find(targetId.Value);
             bool isHere = Flat.Distance(look.Position, target.Pose.Position) <= Here && room.Ways.IsStraightSafe(look.Position, target.Pose.Position);
             // The ring draws the child straight to the creature, and the arrow would cover it.
             bool showsRing = helps && isHere && isInView != null && isInView(target);
@@ -164,23 +174,23 @@ namespace CreatureHunt.Core
             wayFrom = from;
             way = null;
             SafeWays.Start start = room.Ways.StartAt(from);
-            targetId = wantedId != null && HasWay(wantedId.Value, start) ? wantedId
-                : Nearest(creature => goals.TryGetValue(creature.Id, out SafeWays.Goal goal) ? room.Ways.MetersTo(start, goal) : float.PositiveInfinity);
+            targetId = wantedId != null && HasWay(wantedId.Value, start) ? wantedId : Nearest(start);
             if (targetId == null)
                 return;
             way = room.Ways.Find(start, goals[targetId.Value]);
             metersToTarget = way.Meters;
         }
 
-        int? Nearest(Func<HiddenCreature, float> metersTo)
+        int? Nearest(SafeWays.Start start)
         {
             int? nearest = null;
             float nearestMeters = float.PositiveInfinity, beforeMeters = float.PositiveInfinity;
-            foreach (HiddenCreature creature in round.Creatures)
+            for (int i = 0; i < round.Creatures.Count; i++)
             {
+                HiddenCreature creature = round.Creatures[i];
                 if (creature.IsFound)
                     continue;
-                float meters = metersTo(creature);
+                float meters = MetersTo(creature.Id, start);
                 if (creature.Id == targetId)
                     beforeMeters = meters;
                 if (meters >= nearestMeters)

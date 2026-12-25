@@ -66,7 +66,11 @@ namespace CreatureHunt.Core
             if (wasLost)
                 recent.Clear();
             wasLost = false;
-            recent.RemoveAll(reading => now - reading.at > Watched);
+            // They came one after the other, so the old ones are in front.
+            int old = 0;
+            while (old < recent.Count && now - recent[old].at > Watched)
+                old++;
+            recent.RemoveRange(0, old);
             recent.Add((now, place, isJump ? default : velocity));
             return isJump;
         }

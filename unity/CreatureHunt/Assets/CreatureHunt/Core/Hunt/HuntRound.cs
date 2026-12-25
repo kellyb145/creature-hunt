@@ -54,7 +54,18 @@ namespace CreatureHunt.Core
         readonly Queue<HuntEvent> events = new Queue<HuntEvent>();
 
         public IReadOnlyList<HiddenCreature> Creatures { get; }
-        public int Left => Creatures.Count(creature => !creature.IsFound);
+        public int Left
+        {
+            get
+            {
+                // Asked in every frame, so without anything that leaves memory behind.
+                int left = 0;
+                for (int i = 0; i < Creatures.Count; i++)
+                    left += Creatures[i].IsFound ? 0 : 1;
+                return left;
+            }
+        }
+
         public bool IsOver => Left == 0;
 
         public HuntRound(IReadOnlyList<HiddenCreature> creatures) => Creatures = creatures.ToArray();

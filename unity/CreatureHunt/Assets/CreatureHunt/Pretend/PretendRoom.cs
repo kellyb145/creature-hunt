@@ -22,6 +22,7 @@ namespace CreatureHunt.Pretend
         readonly Dictionary<RoomSurface, (Mesh mesh, Color32[] colors)> drawn = new Dictionary<RoomSurface, (Mesh, Color32[])>();
         readonly List<GameObject> pieces = new List<GameObject>();
         IReadOnlyList<Vec3> watched = new Vec3[0];
+        Vec3[] watchedPlaces = new Vec3[0];
         PretendScan scan;
         bool scanning;
         int colored;
@@ -43,12 +44,21 @@ namespace CreatureHunt.Pretend
         /// <summary>Set to act as an iPad that found out its map was wrong by this much.</summary>
         public Vec3 MapCorrection { get; set; }
 
-        public IReadOnlyList<Vec3> WatchedPlaces =>
-            watched.Select(p => new Vec3(p.X + MapCorrection.X, p.Y + MapCorrection.Y, p.Z + MapCorrection.Z)).ToList();
+        // The same list each time, as on the iPad.
+        public IReadOnlyList<Vec3> WatchedPlaces
+        {
+            get
+            {
+                for (int i = 0; i < watchedPlaces.Length; i++)
+                    watchedPlaces[i] = new Vec3(watched[i].X + MapCorrection.X, watched[i].Y + MapCorrection.Y, watched[i].Z + MapCorrection.Z);
+                return watchedPlaces;
+            }
+        }
 
         public void Watch(IReadOnlyList<Vec3> places)
         {
             watched = places ?? new Vec3[0];
+            watchedPlaces = new Vec3[watched.Count];
             MapCorrection = default;
         }
 

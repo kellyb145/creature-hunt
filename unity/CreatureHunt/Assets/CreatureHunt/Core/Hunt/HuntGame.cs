@@ -173,6 +173,9 @@ namespace CreatureHunt.Core
         // True from the start of a scan until the iPad first knows its place.
         bool isBlind;
 
+        // Made once, as it is needed in every frame.
+        readonly Func<bool> isOverFloor;
+
         // When a hunt has to start over in a new scan: the creatures still to be found, and how many were found already.
         List<string> stillToFind;
         int foundBefore;
@@ -304,6 +307,7 @@ namespace CreatureHunt.Core
             this.species = species;
             this.seed = seed;
             sum = new GrownUpSum(new Random(seed));
+            isOverFloor = () => room.Ground.IsOverFloor(Look.Position);
         }
 
         /// <summary>Changes the level now. Creatures already hidden stay where they are.</summary>
@@ -634,7 +638,7 @@ namespace CreatureHunt.Core
         void CheckHeight()
         {
             if (Look.Tracking)
-                heightState = room?.FloorY is float floor ? height.Read(Look.Position.Y - floor, () => room.Ground.IsOverFloor(Look.Position)) : HeightState.Fine;
+                heightState = room?.FloorY is float floor ? height.Read(Look.Position.Y - floor, isOverFloor) : HeightState.Fine;
             if (heightState == HeightState.Fine || !Look.Tracking)
                 heightFineAt = now;
         }
@@ -896,8 +900,9 @@ namespace CreatureHunt.Core
         {
             HiddenCreature best = null;
             double bestCosine = LookingAt;
-            foreach (HiddenCreature creature in Round.Creatures)
+            for (int i = 0; i < Round.Creatures.Count; i++)
             {
+                HiddenCreature creature = Round.Creatures[i];
                 if (creature.IsFound || MetersTo(creature) > CatchRules.LookMeters)
                     continue;
                 Vec3 p = creature.Pose.Position;

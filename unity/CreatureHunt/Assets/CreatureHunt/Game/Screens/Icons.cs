@@ -84,11 +84,17 @@ namespace CreatureHunt.Game
         {
             if (plates.TryGetValue((color, isRound), out Sprite plate))
                 return plate;
+            return plates[(color, isRound)] = Draw(color, isRound);
+        }
+
+        // On its own, as what its lambda needs would be made anew for every plate that is only looked up.
+        static Sprite Draw(Color32 color, bool isRound)
+        {
             int pixels = isRound ? Large : Small;
             const float rim = 0.075f;
             float corner = isRound ? Reach : 0.34f;
             Color bright = Color.Lerp(color, Color.white, 0.22f), low = Color.Lerp(color, Color.black, 0.12f);
-            return plates[(color, isRound)] = ToSprite(Paint(pixels, (x, y) =>
+            return ToSprite(Paint(pixels, (x, y) =>
             {
                 float shade = 0.42f * Mathf.SmoothStep(1, 0, Box(x, y + 0.045f, Reach - 0.02f, corner) / 0.1f);
                 float out1 = Box(x, y, Reach, corner);
