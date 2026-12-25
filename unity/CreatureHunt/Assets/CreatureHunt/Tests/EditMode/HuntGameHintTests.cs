@@ -42,7 +42,7 @@ namespace CreatureHunt.Tests
                 child.Tick();
             }
 
-            Assert.IsTrue(child.Game.CurrentHints.IsHere);
+            Assert.LessOrEqual(Flat.Distance(child.At, creature), 0.6f);
             double[] beats = child.When(CueKind.Beat).ToArray();
             Assert.Greater(beats.Length, 3);
             for (int i = 2; i < beats.Length; i++)
@@ -74,6 +74,77 @@ namespace CreatureHunt.Tests
             Assert.IsFalse(child.Game.CurrentHints.ShowArrow);
             child.Stand(20);
             Assert.AreEqual(2, child.When(CueKind.ArrowShown).Count());
+        }
+
+        [Test]
+        public void Go_closer_is_said_only_when_the_child_can_walk_straight_there()
+        {
+            int straight = 0, round = 0;
+            for (int seed = 0; seed < 6; seed++)
+            {
+                var child = new Child(seed: seed);
+                child.Game.SetLevel(Level.Hard);
+                child.Game.SetSize(RoundSize.Long);
+                child.Game.StartScan();
+                child.Scan();
+                child.Approve();
+                foreach (Vec3 stand in child.Room.Walk.Where((_, i) => i % 9 == 0))
+                {
+                    child.GoTo(stand);
+                    foreach (HiddenCreature creature in child.Game.Round.Creatures)
+                    {
+                        if (creature.IsFound || Flat.Distance(child.At, creature.Pose.Position) <= CatchRules.TapMeters)
+                            continue;
+                        child.Cues.Clear();
+                        child.Game.Tap(creature.Id);
+                        child.Tick();
+                        // Its own look at the room: a child is 0.2 m wide on either side.
+                        bool isBlocked = child.Room.Surfaces.Any(thing => thing.Center.Y > 0.1f && thing.IsUp && NearestTo(thing, child.At, creature.Pose.Position) < 0.15f);
+                        bool isTold = child.When(CueKind.TooFar).Any();
+                        Assert.IsFalse(isBlocked && isTold, $"seed {seed} from {child.At.X}, {child.At.Z} to {creature.Pose.Position.X}, {creature.Pose.Position.Z}");
+                        Assert.AreNotEqual(isTold, child.When(CueKind.NotStraight).Any());
+                        if (!isTold)
+                        {
+                            round++;
+                            Assert.IsTrue(child.Game.CurrentHints.ShowArrow, "at once, also on Hard");
+                            Assert.AreEqual(creature.Id, child.Game.CurrentHints.TargetId);
+                        }
+                        else
+                        {
+                            straight++;
+                        }
+                    }
+                }
+            }
+            Assert.Greater(straight, 10);
+            Assert.Greater(round, 10);
+        }
+
+        static float NearestTo(RoomSurface thing, Vec3 from, Vec3 to) =>
+            Enumerable.Range(0, 101).Min(i => Flat.DistanceTo(thing, new Vec3(from.X + (to.X - from.X) * i / 100, 0, from.Z + (to.Z - from.Z) * i / 100)));
+
+        [Test]
+        public void The_ring_and_the_arrow_are_told_apart_and_only_when_they_are_there()
+        {
+            var child = Child.Hunting(Level.Easy);
+            bool isInView = true;
+            child.Game.IsInView = _ => isInView;
+            // Close to a creature with nothing in between, and with all others farther away.
+            child.GoTo(child.Room.Walk.First(step => child.Game.Round.Creatures.Any(near => Flat.Distance(step, near.Pose.Position) < 1.4f
+                && child.Room.Surfaces.All(thing => !thing.IsUp || thing.Center.Y < 0.1f || NearestTo(thing, step, near.Pose.Position) > 0.3f)
+                && child.Game.Round.Creatures.All(other => other == near || Flat.Distance(step, other.Pose.Position) > Flat.Distance(step, near.Pose.Position) + 0.6f))));
+            child.Stand(25);
+            Assert.IsTrue(child.Game.CurrentHints.ShowRing);
+            Assert.AreEqual(1, child.When(CueKind.RingShown).Count());
+            Assert.IsEmpty(child.When(CueKind.ArrowShown), "no arrow is there to follow");
+
+            isInView = false;
+            child.Stand(5);
+            Assert.IsTrue(child.Game.CurrentHints.ShowArrow);
+            Assert.AreEqual(1, child.When(CueKind.ArrowShown).Count(), "now it is there");
+            isInView = true;
+            child.Stand(5);
+            Assert.AreEqual(1, child.When(CueKind.RingShown).Count(), "each only once for each find");
         }
 
         [Test]

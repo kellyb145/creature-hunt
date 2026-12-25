@@ -70,7 +70,7 @@ namespace CreatureHunt.Tests
         public void The_approval_step_calls_a_grown_up_and_tells_what_to_do()
         {
             string text = VoiceLines.Text(VoiceLine.CheckArea);
-            foreach (string word in new[] { "Grown-up", "green", "safe", "sum", "hold" })
+            foreach (string word in new[] { "Grown-up", "green", "yellow", "safe", "sum", "hold" })
                 StringAssert.Contains(word, text);
         }
 

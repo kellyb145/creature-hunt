@@ -54,8 +54,8 @@ namespace CreatureHunt.Tests
                 for (int steps = 1; steps <= room.Walk.Count; steps++)
                 {
                     RoomModel model = After(room, steps);
-                    bool isReady = HuntMaker.CanPlay(model, Level.Easy, room.Walk[steps - 1]);
-                    fill = progress.Fill(model, model.Ground.Places.Count, isReady);
+                    bool isReady = HuntMaker.CanPlay(model, Level.Easy, room.Walk[steps - 1], 4);
+                    fill = progress.Fill(model, model.Ways.HidingPlaces.Count, isReady);
                     if (isReady && !wasReady)
                         Assert.Less(fill, 0.95f, room.Name + ": full as soon as it can be played");
                     if (!isReady && !wasReady)

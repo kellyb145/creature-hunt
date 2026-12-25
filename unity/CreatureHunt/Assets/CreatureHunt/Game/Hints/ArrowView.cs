@@ -65,6 +65,12 @@ namespace CreatureHunt.Game
             arrow.localPosition = arrow.localRotation * Vector3.forward * nudge;
         }
 
+        public void HideAtOnce()
+        {
+            shown = 0;
+            root.gameObject.SetActive(false);
+        }
+
         static Mesh MakeArrow()
         {
             var shape = new SoftMesh { Gloss = 0.3f };

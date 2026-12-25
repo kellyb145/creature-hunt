@@ -21,8 +21,8 @@ namespace CreatureHunt.Core
 
     public static class HuntMaker
     {
-        /// <summary>Quick: true when a round of any size could be hidden in this room at this level.</summary>
-        public static bool CanPlay(RoomModel room, Level level, Vec3 seeker) => SpotPicker.HasRoomForTwo(SpotFinder.Find(room, seeker), level);
+        /// <summary>Quick: true just when Make would give a round that can be played.</summary>
+        public static bool CanPlay(RoomModel room, Level level, Vec3 seeker, int count) => SpotPicker.HasEnough(SpotFinder.Find(room, seeker), level, count);
 
         public static HuntPlan Make(RoomModel room, Level level, int count, Vec3 seeker, IReadOnlyList<string> species, int seed, IReadOnlyList<Vec3> recent)
         {

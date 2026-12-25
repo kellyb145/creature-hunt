@@ -83,6 +83,7 @@ namespace CreatureHunt.Tests
             game.AnswerSum(game.Sum.Product);
             Assert.IsTrue(game.IsSumRight);
             Assert.IsNull(game.Round);
+            Wait(game, 3);
             game.HoldApprove(true);
             Wait(game, 1.8);
             Assert.AreEqual(GamePhase.Approving, game.Phase);

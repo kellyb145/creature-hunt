@@ -13,13 +13,18 @@ namespace CreatureHunt.Core
         /// <summary>The creature the hints lead to, or null when there are none.</summary>
         public readonly int? TargetId;
 
-        /// <summary>Only true when there is a safe way for the arrow to point along.</summary>
+        /// <summary>Only true when there is a safe way for the arrow to point along, and never together with the ring.</summary>
         public readonly bool ShowArrow;
+
+        /// <summary>
+        /// True when a ring round the creature takes the place of the arrow: the child sees it close by, and can go straight to it.
+        /// </summary>
+        public readonly bool ShowRing;
 
         /// <summary>To the next point of the safe way: 0 is straight ahead, 90 is to the right and -90 to the left.</summary>
         public readonly float ArrowDegrees;
 
-        /// <summary>True when the creature is so near that the child should look round and not walk on.</summary>
+        /// <summary>True when the creature is near and nothing is in between, so that the child should look round and not walk on.</summary>
         public readonly bool IsHere;
 
         /// <summary>The time from one beat to the next, or 0 for no beat.</summary>
@@ -28,11 +33,12 @@ namespace CreatureHunt.Core
         /// <summary>Places on the floor, the nearest to the child first.</summary>
         public IReadOnlyList<Vec3> Footprints => footprints ?? NoFootprints;
 
-        public Hints(int targetId, IReadOnlyList<Vec3> footprints, bool showArrow, float arrowDegrees, bool isHere, double beatSeconds)
+        public Hints(int targetId, IReadOnlyList<Vec3> footprints, bool showArrow, bool showRing, float arrowDegrees, bool isHere, double beatSeconds)
         {
             TargetId = targetId;
             this.footprints = footprints;
             ShowArrow = showArrow;
+            ShowRing = showRing;
             ArrowDegrees = arrowDegrees;
             IsHere = isHere;
             BeatSeconds = beatSeconds;
@@ -41,8 +47,9 @@ namespace CreatureHunt.Core
 
     /// <summary>
     /// Leads the child to the nearest creature: footprints when it is near, and an arrow with a quickening beat when nothing
-    /// was found for a while. Both follow the same safe way through the room. When there is none, only the beat helps. The
-    /// clock it is given has to stand still while the game is paused.
+    /// was found for a while. All of them follow the same safe way through the room. When there is none, there is no help at all:
+    /// a beat that quickens would lead straight to the gate or the stairs in between. The clock it is given has to stand still
+    /// while the game is paused.
     /// </summary>
     public sealed class HintRules
     {
@@ -73,6 +80,9 @@ namespace CreatureHunt.Core
         int left;
         double waitsSince;
         int? targetId;
+
+        // The creature the child asked for by touching it, until the next find. Nobody waits for the arrow then.
+        int? wantedId;
         double facing;
 
         SafeWay way;
@@ -86,6 +96,22 @@ namespace CreatureHunt.Core
         /// <summary>Lets the wait for the arrow begin again.</summary>
         public void Restart(double now) => waitsSince = now;
 
+        /// <summary>
+        /// For a creature the child sees but cannot walk straight to: shows the arrow to it at once. Gives false when no safe way
+        /// goes there from here.
+        /// </summary>
+        public bool LeadTo(int creatureId, Vec3 from)
+        {
+            if (!HasWay(creatureId, room.Ways.StartAt(from)))
+                return false;
+            wantedId = creatureId;
+            wayFrom = null;
+            return true;
+        }
+
+        bool HasWay(int creatureId, SafeWays.Start start) =>
+            goals.TryGetValue(creatureId, out SafeWays.Goal goal) && !float.IsPositiveInfinity(room.Ways.MetersTo(start, goal));
+
         /// <summary>Works out the ways to all creatures of a new round, so that it need not be done while the child plays.</summary>
         public void Prepare(HuntRound round, RoomModel room)
         {
@@ -93,6 +119,7 @@ namespace CreatureHunt.Core
             this.room = room;
             left = -1;
             targetId = null;
+            wantedId = null;
             trail = null;
             way = null;
             wayFrom = null;
@@ -102,7 +129,8 @@ namespace CreatureHunt.Core
                     goals.Add(creature.Id, goal);
         }
 
-        public Hints Tick(double now, Level level, SeekerLook look, HuntRound round, RoomModel room)
+        /// <param name="isInView">Tells whether the child sees a creature on the screen. Without it nothing is in view.</param>
+        public Hints Tick(double now, Level level, SeekerLook look, HuntRound round, RoomModel room, Func<HiddenCreature, bool> isInView = null)
         {
             if (round != this.round || room != this.room)
                 Prepare(round, room);
@@ -111,6 +139,7 @@ namespace CreatureHunt.Core
                 left = round.Left;
                 waitsSince = now;
                 wayFrom = null;
+                wantedId = null;
             }
             if (!look.Tracking)
                 return default;
@@ -120,26 +149,27 @@ namespace CreatureHunt.Core
                 return default;
 
             LevelRules rules = LevelRules.For(level);
-            bool isLate = now - waitsSince >= rules.ArrowAfterSeconds;
-            float degrees = Degrees(look, way == null ? look.Position : way.Points[1]);
-            return new Hints(targetId.Value, way != null && metersToTarget <= rules.FootprintMeters ? Trail(look.Position) : null,
-                isLate && way != null, degrees, way != null && metersToTarget <= Here, isLate ? Beat(metersToTarget) : 0);
+            bool helps = wantedId != null || now - waitsSince >= rules.ArrowAfterSeconds;
+            HiddenCreature target = round.Creatures.First(creature => creature.Id == targetId);
+            bool isHere = Flat.Distance(look.Position, target.Pose.Position) <= Here && room.Ways.IsStraightSafe(look.Position, target.Pose.Position);
+            // The ring draws the child straight to the creature, and the arrow would cover it.
+            bool showsRing = helps && isHere && isInView != null && isInView(target);
+            return new Hints(targetId.Value, metersToTarget <= rules.FootprintMeters ? Trail(look.Position) : null,
+                helps && !showsRing, showsRing, Degrees(look, way.Points[1]), isHere, helps ? Beat(metersToTarget) : 0);
         }
 
-        // The creature with the shortest safe way. Only when none has one, the nearest in a straight line.
+        // The creature the child asked for, or else the one with the shortest safe way.
         void FindWay(Vec3 from)
         {
             wayFrom = from;
             way = null;
             SafeWays.Start start = room.Ways.StartAt(from);
-            targetId = Nearest(creature => goals.TryGetValue(creature.Id, out SafeWays.Goal goal) ? room.Ways.MetersTo(start, goal) : float.PositiveInfinity);
-            if (targetId != null)
-            {
-                way = room.Ways.Find(start, goals[targetId.Value]);
-                metersToTarget = way.Meters;
+            targetId = wantedId != null && HasWay(wantedId.Value, start) ? wantedId
+                : Nearest(creature => goals.TryGetValue(creature.Id, out SafeWays.Goal goal) ? room.Ways.MetersTo(start, goal) : float.PositiveInfinity);
+            if (targetId == null)
                 return;
-            }
-            targetId = Nearest(creature => Flat.Distance(from, creature.Pose.Position));
+            way = room.Ways.Find(start, goals[targetId.Value]);
+            metersToTarget = way.Meters;
         }
 
         int? Nearest(Func<HiddenCreature, float> metersTo)
@@ -159,7 +189,6 @@ namespace CreatureHunt.Core
                 nearestMeters = meters;
             }
             bool keeps = !float.IsPositiveInfinity(beforeMeters) && beforeMeters - nearestMeters < NearerToSwitch;
-            metersToTarget = keeps ? beforeMeters : nearestMeters;
             return keeps ? targetId : nearest;
         }
 

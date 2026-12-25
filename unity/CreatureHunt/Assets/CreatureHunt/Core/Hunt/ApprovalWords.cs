@@ -11,12 +11,13 @@ namespace CreatureHunt.Core
     {
         public static string For(RoomModel room, Vec3 ipad)
         {
-            string below = Math.Max(0, ipad.Y - (room.FloorY ?? ipad.Y)).ToString("0.0", CultureInfo.InvariantCulture);
+            const double feetInMeter = 3.28084;
+            string below = (Math.Max(0, ipad.Y - (room.FloorY ?? ipad.Y)) * feetInMeter).ToString("0.0", CultureInfo.InvariantCulture);
             return "GROWN-UP: PLEASE CHECK THIS AREA\n"
-                + "Creatures hide only on the green squares. The blue line goes round the floor I chose, "
-                + $"{below} m below the iPad.\n"
+                + "Creatures hide only on the green squares. On the way to them, children may be led over the yellow too. "
+                + $"The blue line goes round the floor I chose, {below} feet below the iPad.\n"
                 + "Block off stairs, stoves, fireplaces and gates before children play.\n"
-                + "If green is on a bed or a table, or close to a drop or something hot, tap Scan again.\n"
+                + "If green or yellow is on a bed or a table, or close to a drop or something hot, tap Scan again.\n"
                 + "If all is safe, solve the sum and then hold the button.";
         }
     }

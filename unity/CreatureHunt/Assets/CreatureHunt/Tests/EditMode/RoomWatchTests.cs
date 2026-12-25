@@ -329,6 +329,8 @@ namespace CreatureHunt.Tests
             public void Approve()
             {
                 Game.FinishScan();
+                for (int i = 0; i < 100 && !Game.IsAreaReady; i++)
+                    Step();
                 Game.AnswerSum(Game.Sum?.Product ?? 0);
                 Game.HoldApprove(true);
                 Wait(2.2);

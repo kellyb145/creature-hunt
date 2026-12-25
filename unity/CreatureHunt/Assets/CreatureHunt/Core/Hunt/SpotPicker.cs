@@ -43,6 +43,9 @@ namespace CreatureHunt.Core
                 if (best.Count >= count)
                     break;
             }
+            // In a tiny room everything above can end with one creature in the middle, though two fit on either side of it.
+            if (best.Count < Math.Min(2, count) && Pair(allowed) is List<Spot> pair)
+                return pair;
             return best;
 
             int WantedHard() => (count + 1) / 2;
@@ -63,22 +66,22 @@ namespace CreatureHunt.Core
             }
         }
 
-        /// <summary>Quick: true when at least two creatures would fit at this level, which is the fewest a round needs.</summary>
-        public static bool HasRoomForTwo(IReadOnlyList<Spot> spots, Level level)
+        /// <summary>Quick: true just when Pick would find enough spots for a round, which is two, or one when no more are asked for.</summary>
+        public static bool HasEnough(IReadOnlyList<Spot> spots, Level level, int count)
         {
             IReadOnlyList<Band> bands = LevelRules.For(level).Bands;
-            Spot? first = null;
-            foreach (Spot spot in spots)
-            {
-                if (!bands.Contains(spot.Band))
-                    continue;
-                if (first == null)
-                    first = spot;
-                // Far from the first one is enough; two others might fit when this finds none, but then the room is tiny.
-                else if (Flat.Distance(first.Value.Pose.Position, spot.Pose.Position) >= CloseApart)
-                    return true;
-            }
-            return false;
+            List<Spot> allowed = spots.Where(spot => bands.Contains(spot.Band)).ToList();
+            return count == 1 ? allowed.Count > 0 : Pair(allowed) != null;
+        }
+
+        // Any two spots that are far enough apart, or null. In all but the tiniest rooms the first spot already has one.
+        static List<Spot> Pair(List<Spot> allowed)
+        {
+            foreach (Spot spot in allowed)
+                foreach (Spot other in allowed)
+                    if (Fits(new List<Spot> { spot }, other, CloseApart))
+                        return new List<Spot> { spot, other };
+            return null;
         }
 
         static bool Fits(List<Spot> picked, Spot spot, float apart)

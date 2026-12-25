@@ -62,6 +62,7 @@ namespace CreatureHunt.Game
         {
             Game = new HuntGame(Species.InHunt, seed);
             Choices.ApplyTo(Game);
+            Game.IsInView = IsOnScreen;
             voice?.Silence();
             if (Screens != null)
                 Screens.CloseExtras();
@@ -287,6 +288,15 @@ namespace CreatureHunt.Game
                             view.PlayTooFar();
                         Tell(VoiceLine.ComeCloser, Sound.Tap);
                         break;
+                    case CueKind.NotStraight:
+                        // Not a word: the child would walk straight at it. The arrow shows the way round, if there is one.
+                        if (view != null)
+                            view.PlayTooFar();
+                        sounds.Play(Sound.Tap);
+                        break;
+                    case CueKind.RingShown:
+                        voice.Add(VoiceLine.TouchIt, "", Time.timeAsDouble);
+                        break;
                     case CueKind.ArrowShown:
                         voice.Add(VoiceLine.FollowArrow, "", Time.timeAsDouble);
                         break;
@@ -333,20 +343,26 @@ namespace CreatureHunt.Game
         {
             foreach (CreatureView view in views)
                 view.TellChildAt(source.Camera.transform.position);
-            // Close by, the ring round the creature takes over, as the arrow would cover the creature. If the child looks another
-            // way, the arrow still says where to turn.
             Hints hints = Game.CurrentHints;
-            CreatureView target = hints.ShowArrow && hints.IsHere ? views.FirstOrDefault(view => view.CreatureId == hints.TargetId) : null;
+            CreatureView target = hints.ShowRing ? views.FirstOrDefault(view => view.CreatureId == hints.TargetId) : null;
+            if (hints.TargetId == null)
+            {
+                ring.HideAtOnce();
+                arrow.HideAtOnce();
+            }
             ring.Tick(target == null ? (Vector3?)null : target.transform.localPosition, Time.deltaTime);
-            arrow.Tick(hints.ShowArrow && (target == null || !IsOnScreen(target.Bounds.center)), hints.ArrowDegrees, Time.deltaTime);
-            footprints.Tick(Game.CurrentHints, Game.Look.Position, Time.deltaTime);
+            arrow.Tick(hints.ShowArrow, hints.ArrowDegrees, Time.deltaTime);
+            footprints.Tick(hints, Game.Look.Position, Time.deltaTime);
             dots.Tick(Game);
         }
 
-        bool IsOnScreen(Vector3 place)
+        bool IsOnScreen(HiddenCreature creature)
         {
             const float edge = 0.08f;
-            Vector3 seen = source.Camera.WorldToViewportPoint(place);
+            CreatureView view = views.FirstOrDefault(v => v.CreatureId == creature.Id);
+            if (view == null)
+                return false;
+            Vector3 seen = source.Camera.WorldToViewportPoint(view.Bounds.center);
             return seen.z > 0 && seen.x > edge && seen.x < 1 - edge && seen.y > edge && seen.y < 1 - edge;
         }
 
@@ -371,9 +387,10 @@ namespace CreatureHunt.Game
         {
             if (area != null)
                 area.gameObject.SetActive(Game.Look.Tracking);
-            if (areaShown == Game.Proposed)
+            RoomModel proposed = Game.IsAreaReady ? Game.Proposed : null;
+            if (areaShown == proposed)
                 return;
-            areaShown = Game.Proposed;
+            areaShown = proposed;
             if (area != null)
                 Destroy(area.gameObject);
             area = areaShown == null ? null : AreaView.Make(source.Space, creatureMaterial, areaShown);

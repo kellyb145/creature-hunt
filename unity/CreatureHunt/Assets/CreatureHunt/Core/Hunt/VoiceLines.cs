@@ -6,7 +6,7 @@ namespace CreatureHunt.Core
     public enum VoiceLine
     {
         Welcome, ScanFloor, ScanSafe, ScanMore, ScanDone, CheckArea, HuntStart, Found, FollowArrow, ComeCloser,
-        LookUp, LostLook, Rescan, Easy, Medium, Hard, Short, Normal, Long, Party, CameraOff, FloorInDoubt,
+        LookUp, LostLook, Rescan, Easy, Medium, Hard, Short, Normal, Long, Party, CameraOff, FloorInDoubt, TouchIt,
     }
 
     public static class VoiceLines
@@ -19,11 +19,12 @@ namespace CreatureHunt.Core
             VoiceLine.ScanSafe => "Leave out stairs, pools and roads.",
             VoiceLine.ScanMore => "Show me a little more of the room.",
             VoiceLine.ScanDone => "All ready!",
-            VoiceLine.CheckArea => "Grown-up, please look at the green squares. If all is safe, do the sum and hold the button.",
+            VoiceLine.CheckArea => "Grown-up, please look at the green and the yellow floor. Children will be led there. If all is safe, do the sum and hold the button.",
             VoiceLine.HuntStart => "The creatures are hiding. Go find them!",
             VoiceLine.Found => $"You found the {Species.SpokenName(species)}!",
             VoiceLine.FollowArrow => "Follow the arrow!",
             VoiceLine.ComeCloser => "You see it! Go a little closer.",
+            VoiceLine.TouchIt => "It's right here! Touch it!",
             VoiceLine.LookUp => "Look up! Watch where you walk.",
             VoiceLine.LostLook => "Hold on. Look around slowly.",
             VoiceLine.Rescan => "Let's look at the room again.",

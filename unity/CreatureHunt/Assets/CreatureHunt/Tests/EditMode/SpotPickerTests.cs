@@ -142,5 +142,30 @@ namespace CreatureHunt.Tests
 
             Assert.AreEqual(2, SpotPicker.Pick(spots, Level.Easy, 2, new Vec3(20, 1.4f, 0), 1, recent).Count);
         }
+
+        [Test]
+        public void The_check_button_and_the_press_agree_in_the_tiniest_rooms()
+        {
+            int offered = 0;
+            for (int seed = 0; seed < 400; seed++)
+            {
+                var random = new Random(seed);
+                var spots = new List<Spot>();
+                for (int x = 0; x < 3; x++)
+                    for (int z = 0; z < 3; z++)
+                        if (random.Next(3) > 0)
+                            foreach (Band band in new[] { Band.Open, Band.Tucked, Band.Tricky }.Where(_ => random.Next(3) == 0))
+                                spots.Add(new Spot(new PoseData(new Vec3(x * 0.25f + 0.1f, 0, z * 0.25f), 0, 0, 0, 1), band, SurfaceKind.Floor, PropKind.None, false));
+                foreach (Level level in new[] { Level.Easy, Level.Medium, Level.Hard })
+                    foreach (int count in new[] { 1, 2, 4, 8 })
+                    {
+                        bool isOffered = SpotPicker.HasEnough(spots, level, count);
+                        offered += isOffered ? 1 : 0;
+                        Assert.AreEqual(isOffered, SpotPicker.Pick(spots, level, count, new Vec3(0, 1.4f, 0), seed, NoRecent).Count >= Math.Min(2, count),
+                            $"seed {seed}, {level}, {count}");
+                    }
+            }
+            Assert.Greater(offered, 500);
+        }
     }
 }

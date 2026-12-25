@@ -40,6 +40,13 @@ namespace CreatureHunt.Game
             ring.localScale = Vector3.one * (Mathf.SmoothStep(0, 1, shown) * (1 + 0.05f * Mathf.Sin(time * 6)));
         }
 
+        /// <summary>For when the iPad does not know its place any more or the hunt is over: nothing may stay in the room.</summary>
+        public void HideAtOnce()
+        {
+            shown = 0;
+            ring.gameObject.SetActive(false);
+        }
+
         public void Dispose()
         {
             Clear.Away(mesh);

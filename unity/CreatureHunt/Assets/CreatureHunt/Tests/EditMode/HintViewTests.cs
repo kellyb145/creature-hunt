@@ -71,6 +71,13 @@ namespace CreatureHunt.Tests
             Assert.AreEqual(2, bounds.center.z, 0.01f);
             Assert.That(bounds.size.x, Is.InRange(0.8f, 1), "round the creature and its prop");
             Assert.Greater(bounds.max.y, 0.03f);
+
+            ring.Tick(null, 1 / 30f);
+            Assert.IsTrue(ring.IsVisible, "it fades while the hunt goes on");
+            ring.HideAtOnce();
+            ring.Tick(null, 1 / 30f);
+            Assert.IsFalse(ring.IsVisible);
+            Assert.IsFalse(room.GetComponentInChildren<Renderer>(true).gameObject.activeInHierarchy);
         }
 
         [Test]
@@ -79,7 +86,7 @@ namespace CreatureHunt.Tests
             GameObject room = Keep(new GameObject("Room"));
             using var trail = new FootprintTrail(room.transform, material);
             Transform[] before = room.GetComponentsInChildren<Transform>(true);
-            var hints = new Hints(1, new[] { new Vec3(0, 0, 1), new Vec3(0, 0, 2), new Vec3(1, 0, 2) }, false, 0, false, 0);
+            var hints = new Hints(1, new[] { new Vec3(0, 0, 1), new Vec3(0, 0, 2), new Vec3(1, 0, 2) }, false, false, 0, false, 0);
             trail.Tick(hints, new Vec3(0, 1, 0), 0);
             Assert.AreEqual(0, trail.Visible);
             trail.Tick(hints, new Vec3(0, 1, 0), 0.1f);

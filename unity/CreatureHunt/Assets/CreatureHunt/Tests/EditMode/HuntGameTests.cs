@@ -70,6 +70,8 @@ namespace CreatureHunt.Tests
             public void Approve()
             {
                 Assert.AreEqual(GamePhase.Approving, Game.Phase);
+                for (int i = 0; i < 100 && !Game.IsAreaReady; i++)
+                    Wait(Frame);
                 Game.AnswerSum(Game.Sum?.Product ?? 0);
                 Game.HoldApprove(true);
                 Wait(2.1);
@@ -213,14 +215,24 @@ namespace CreatureHunt.Tests
         public void A_tap_from_too_far_gives_TooFar_and_no_find()
         {
             Play play = Hunting();
-            HiddenCreature creature = play.Game.Round.Creatures[0];
-            play.StandBy(creature, 2.1f);
-            play.Game.Tap(creature.Id);
+            var told = new List<CueKind>();
+            foreach (Vec3 step in PracticeRooms.LivingRoom().Walk)
+            {
+                play.WalkTo(step);
+                foreach (HiddenCreature creature in play.Game.Round.Creatures.Where(creature => Flat.Distance(step, creature.Pose.Position) > 2.05f))
+                {
+                    play.Tick(new SeekerLook(step, new Vec3(0, 1, 0), true));
+                    play.Cues();
+                    play.Game.Tap(creature.Id);
+                    Cue cue = play.Cues().Single();
+                    Assert.AreEqual(creature.Id, cue.CreatureId);
+                    told.Add(cue.Kind);
+                }
+            }
 
             Assert.AreEqual(4, play.Game.Round.Left);
-            Cue cue = play.Cues().Single();
-            Assert.AreEqual(CueKind.TooFar, cue.Kind);
-            Assert.AreEqual(creature.Id, cue.CreatureId);
+            // The second when something stands in between.
+            CollectionAssert.AreEquivalent(new[] { CueKind.TooFar, CueKind.NotStraight }, told.Distinct());
         }
 
         [Test]
@@ -535,7 +547,7 @@ namespace CreatureHunt.Tests
             play.Game.FinishScan();
             string words = ApprovalWords.For(play.Game.Proposed, play.Game.Look.Position);
 
-            foreach (string word in new[] { "GROWN-UP", "Block off", "stairs", "stoves", "fireplaces", "gates", "Scan again", "1.4 m below the iPad" })
+            foreach (string word in new[] { "GROWN-UP", "Block off", "stairs", "stoves", "fireplaces", "gates", "Scan again", "4.6 feet below the iPad", "green", "yellow" })
                 StringAssert.Contains(word, words);
         }
 

@@ -318,6 +318,9 @@ namespace CreatureHunt.Game
         public Mesh ToMesh(string name)
         {
             var mesh = new Mesh { name = name };
+            // The floor of a big room has more corners than a small number can count.
+            if (vertices.Count > ushort.MaxValue)
+                mesh.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
             mesh.SetVertices(vertices);
             mesh.SetNormals(normals);
             mesh.SetColors(colors);

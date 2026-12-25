@@ -50,6 +50,8 @@ namespace CreatureHunt.Tests
         {
             Game.FinishScan();
             Assert.AreEqual(GamePhase.Approving, Game.Phase);
+            for (int i = 0; i < 100 && !Game.IsAreaReady; i++)
+                Tick();
             Game.AnswerSum(Game.Sum.Product);
             Game.HoldApprove(true);
             Stand(2.05);

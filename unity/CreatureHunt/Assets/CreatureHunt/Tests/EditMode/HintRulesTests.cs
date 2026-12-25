@@ -42,11 +42,11 @@ namespace CreatureHunt.Tests
 
         static SeekerLook Facing(float x, float y, float z) => new SeekerLook(new Vec3(0, IpadHeight, 0), new Vec3(x, y, z), true);
 
-        static Hints After(double seconds, Level level, SeekerLook look, HuntRound round, RoomModel room = null)
+        static Hints After(double seconds, Level level, SeekerLook look, HuntRound round, RoomModel room = null, System.Func<HiddenCreature, bool> isInView = null)
         {
             var rules = new HintRules();
-            rules.Tick(0, level, look, round, room ?? PlainHall);
-            return rules.Tick(seconds, level, look, round, room ?? PlainHall);
+            rules.Tick(0, level, look, round, room ?? PlainHall, isInView);
+            return rules.Tick(seconds, level, look, round, room ?? PlainHall, isInView);
         }
 
         [TestCase(Core.Level.Easy, 2.9f, true)]
@@ -90,7 +90,7 @@ namespace CreatureHunt.Tests
         public void Footprints_go_round_a_table_and_not_under_it()
         {
             RoomModel room = Hall(Level("table", SurfaceKind.Table, 0, 0.7f, 1.6f, 0.6f, 0.3f));
-            Hints hints = After(20, Core.Level.Easy, At(0, 0), Round((0, 2.75f)), room);
+            Hints hints = After(20, Core.Level.Easy, At(0, 0), Round((0, 2.5f)), room);
 
             Assert.AreEqual(5, hints.Footprints.Count);
             Assert.IsTrue(hints.Footprints.All(p => Flat.DistanceTo(room.Raised[0], p) >= 0.1f), "a child has a body too");
@@ -99,18 +99,92 @@ namespace CreatureHunt.Tests
         }
 
         [Test]
-        public void Without_a_safe_way_there_is_only_the_sound()
+        public void Without_a_safe_way_there_is_no_help_at_all_not_even_the_sound()
         {
-            // The first is further than 1 m from the walk, the second behind a gate across all the ground that was walked.
+            // The first is further than 1 m from the walk, the second behind a gate across all the ground that was walked. A beat
+            // that quickens would lead the child straight to that gate.
             foreach ((RoomModel room, HuntRound round) in new[] { (Hall(), Round((1.8f, 0))), (Hall(Gate(1.3f, -3, 3)), Round((0, 2.6f))) })
+                foreach (float z in new[] { 0, 0.5f, 1, 1.2f })
+                {
+                    Hints hints = After(200, Core.Level.Easy, At(0, z), round, room);
+                    Assert.IsNull(hints.TargetId);
+                    Assert.IsFalse(hints.ShowArrow || hints.ShowRing || hints.IsHere);
+                    Assert.AreEqual(0, hints.Footprints.Count);
+                    Assert.AreEqual(0, hints.BeatSeconds);
+                }
+        }
+
+        [Test]
+        public void A_creature_behind_the_corner_of_a_table_is_not_here_and_keeps_its_arrow()
+        {
+            // 1 m away in a straight line, which goes over the table.
+            RoomModel room = Hall(Level("table", SurfaceKind.Table, 0.35f, 0.7f, 0.5f, 0.6f, 0.4f));
+            Hints hints = After(20, Core.Level.Easy, At(0.1f, 0), Round((0.1f, 1.25f)), room, _ => true);
+            Assert.IsFalse(hints.IsHere);
+            Assert.IsFalse(hints.ShowRing, "the ring would draw the child into the table");
+            Assert.IsTrue(hints.ShowArrow);
+        }
+
+        [Test]
+        public void Near_the_creature_the_ring_takes_the_place_of_the_arrow_only_while_the_child_sees_it()
+        {
+            HuntRound round = Round((0, 1.2f));
+            Hints seen = After(20, Core.Level.Easy, At(0, 0), round, null, _ => true), unseen = After(20, Core.Level.Easy, At(0, 0), round, null, _ => false);
+            Assert.IsTrue(seen.ShowRing && !seen.ShowArrow);
+            Assert.IsTrue(!unseen.ShowRing && unseen.ShowArrow);
+            Hints early = After(19, Core.Level.Easy, At(0, 0), round, null, _ => true), far = After(20, Core.Level.Easy, At(0, 0), Round((0, 1.6f)), null, _ => true);
+            Assert.IsFalse(early.ShowRing || early.ShowArrow);
+            Assert.IsTrue(!far.ShowRing && far.ShowArrow);
+        }
+
+        [Test]
+        public void The_arrow_leads_at_once_to_a_creature_the_child_asked_for_until_the_next_find()
+        {
+            RoomModel gate = Hall(Gate(1.3f, -3, 0.2f));
+            HuntRound round = Round((0, 2.75f), (0, -1), (0, -4));
+            var rules = new HintRules();
+            Hints Tick(double now) => rules.Tick(now, Core.Level.Hard, At(0, 0), round, gate);
+            Assert.AreEqual(2, Tick(0).TargetId);
+
+            Assert.IsTrue(rules.LeadTo(1, At(0, 0).Position));
+            Assert.AreEqual(1, Tick(1).TargetId);
+            Assert.IsTrue(Tick(1.1).ShowArrow);
+            Assert.That(Tick(1.2).ArrowDegrees, Is.InRange(10, 60), "round the end of the gate");
+
+            round.TryCatch(0, 1, 2);
+            Assert.AreEqual(2, Tick(2).TargetId);
+            Assert.IsFalse(Tick(2.1).ShowArrow, "everybody waits again");
+        }
+
+        [Test]
+        public void Without_a_way_asking_for_a_creature_brings_no_arrow()
+        {
+            RoomModel gate = Hall(Gate(1.3f, -3, 3));
+            HuntRound round = Round((0, 2.75f), (0, -1));
+            var rules = new HintRules();
+            rules.Tick(0, Core.Level.Easy, At(0, 0), round, gate);
+            Assert.IsFalse(rules.LeadTo(1, At(0, 0).Position));
+            Assert.IsFalse(rules.Tick(1, Core.Level.Easy, At(0, 0), round, gate).ShowArrow);
+        }
+
+        [Test]
+        public void No_footprint_is_drawn_over_a_hole_in_the_floor()
+        {
+            // The scan left out a strip narrower than 0.2 m. The way goes over it, as the floor surely goes on there.
+            var safe = new SafeArea();
+            for (float z = -4; z <= 4; z += 0.25f)
+                safe.AddStep(new Vec3(0, IpadHeight, z), isWatched: true);
+            var room = new RoomModel(new[] { Level("one", SurfaceKind.Floor, 0, 0, -1.95f, 6, 6), Level("two", SurfaceKind.Floor, 0, 0, 4.2f, 6, 6) }, safe);
+            int seen = 0, left = 0;
+            for (float z = -0.8f; z < 0.6f; z += 0.05f)
             {
-                Hints hints = After(20, Core.Level.Easy, At(0, 0), round, room);
-                Assert.AreEqual(1, hints.TargetId);
-                Assert.IsFalse(hints.ShowArrow);
-                Assert.IsFalse(hints.IsHere);
-                Assert.AreEqual(0, hints.Footprints.Count);
-                Assert.Greater(hints.BeatSeconds, 0);
+                IReadOnlyList<Vec3> prints = After(0, Core.Level.Easy, At(0, z), Round((0, 2)), room).Footprints;
+                seen += prints.Count;
+                left += 5 - prints.Count;
+                Assert.IsTrue(prints.All(print => room.Floors.Any(floor => floor.Covers(print))));
             }
+            Assert.Greater(seen, 0);
+            Assert.Greater(left, 0, "some would lie in the hole");
         }
 
         [Test]

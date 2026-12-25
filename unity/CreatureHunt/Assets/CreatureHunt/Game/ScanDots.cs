@@ -28,10 +28,10 @@ namespace CreatureHunt.Game
             if (shown == game.Checked)
                 return;
             shown = game.Checked;
-            Count = shown?.Ground.Places.Count ?? 0;
+            Count = shown?.Ways.HidingPlaces.Count ?? 0;
             var shape = new SoftMesh();
             for (int i = 0; i < Count; i++)
-                shape.AddCushion(RoomSpace.ToUnity(shown.Ground.Places[i]), Radius, Radius, Thick, 0, Mint, 16);
+                shape.AddCushion(RoomSpace.ToUnity(shown.Ways.HidingPlaces[i]), Radius, Radius, Thick, 0, Mint, 16);
             Clear.Away(mesh);
             mesh = shape.ToMesh("Scan dots");
             holder.GetComponent<MeshFilter>().sharedMesh = mesh;

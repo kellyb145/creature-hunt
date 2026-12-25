@@ -59,10 +59,11 @@ namespace CreatureHunt.Core
             if (room.FloorY == null || room.Safe.Steps.Count == 0)
                 return spots;
 
-            foreach (Vec3 place in room.Ground.Places)
+            foreach (Vec3 place in room.Ways.HidingPlaces)
                 AddOnFloor(spots, room, seeker, place);
             if (!room.TableAndWallSpots)
                 return spots;
+            // Before these are switched on, somebody has to decide how a child gets to them: no safe way ends under a table.
 
             foreach (Vec3 p in room.Ground.GridNearWalk())
             {

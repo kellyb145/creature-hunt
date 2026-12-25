@@ -28,6 +28,9 @@ namespace CreatureHunt.Core
         const float FromDrops = 0.5f;
         const float FromThings = 0.5f;
 
+        /// <summary>Half of a child, who can also turn sideways.</summary>
+        internal const float WayFromThings = 0.2f;
+
         // The way there may not come nearer to a drop than this, unless the grown-up already stood nearer.
         const float WayFromDrops = 0.25f;
 
@@ -147,7 +150,7 @@ namespace CreatureHunt.Core
 
         /// <summary>
         /// True when a child who has left the safe ground, or stands close by a wall, may go straight back to a place on it:
-        /// through nothing, over floor that was seen, and never nearer to a drop than the child already is.
+        /// through nothing, over floor that was seen, and never nearer to a drop, to furniture or to a wall than the child already is.
         /// </summary>
         internal bool CanGoBack(Vec3 from, Vec3 to)
         {
@@ -159,10 +162,15 @@ namespace CreatureHunt.Core
                 return false;
             float length = Flat.Distance(from, to);
             List<Vec3> edgesNear = edges.Where(edge => Flat.Distance(edge, from) <= length + FromDrops).ToList();
+            List<(RoomSurface thing, float keep)> things = room.Raised.Concat(room.Uprights).Where(thing => !thing.IsFar(from, length + WayFromThings))
+                .Select(thing => (thing, Math.Min(WayFromThings, Flat.DistanceTo(thing, from)))).ToList();
             int parts = Math.Max(1, (int)Math.Ceiling(length / 0.1f));
             for (int i = 1; i <= parts; i++)
             {
                 Vec3 here = SafeWay.Between(from, to, (float)i / parts);
+                // An unknown distance is not far enough.
+                if (things.Any(near => !(Flat.DistanceTo(near.thing, here) >= near.keep - Rounding)))
+                    return false;
                 // So far from the walk nobody looked for edges.
                 if (!steps.Any(step => Flat.Distance(step, here) <= EdgesKnownWithin - FromDrops) && !room.Floors.Any(floor => IsInside(floor, here, FromDrops)))
                     return false;
@@ -196,7 +204,7 @@ namespace CreatureHunt.Core
             && IsClear(room.TallUprights, p, BodyRadius)
             && IsAwayFromDrops(p);
 
-        internal bool IsAwayFromDrops(Vec3 p, float distance = FromDrops) =>
+        public bool IsAwayFromDrops(Vec3 p, float distance = FromDrops) =>
             IsClear(room.Lower, p, distance)
             && !edges.Any(edge => Flat.Distance(edge, p) < distance - Rounding && !IsWalledOff(p, edge, distance));
 
