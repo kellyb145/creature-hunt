@@ -8,5 +8,6 @@
         "Unity.XR.ARKit",
         "Unity.XR.Samples.Multipeer"
     ],
+    "includePlatforms": ["Editor", "iOS"],
     "autoReferenced": true
 }

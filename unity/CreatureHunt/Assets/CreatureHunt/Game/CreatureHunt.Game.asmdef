@@ -1,0 +1,6 @@
+{
+    "name": "CreatureHunt.Game",
+    "rootNamespace": "CreatureHunt.Game",
+    "references": ["CreatureHunt.Core", "UnityEngine.UI", "Unity.InputSystem"],
+    "autoReferenced": false
+}

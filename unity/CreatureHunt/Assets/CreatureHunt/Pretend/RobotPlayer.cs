@@ -15,27 +15,34 @@ namespace CreatureHunt.Pretend
         const float StopAt = 0.9f;
         const double TurnSeconds = 6;
         const double SettleSeconds = 1.0;
+        const double WatchSeconds = 1.2;
 
         readonly HuntGame game;
         readonly PracticeRoom room;
         readonly bool taps;
+        readonly bool pressesButtons;
         Vec3 position;
         int nextPoint;
         int roundsOfRoom;
         double lastNow = double.NaN;
         double arrivedAt = double.NaN;
+        double watchUntil = double.NaN;
         int target;
 
         public SeekerLook Look { get; private set; }
 
-        /// <summary>The creature it is going to, or 0.</summary>
-        public int Target => target;
+        /// <summary>True once it has walked the whole path.</summary>
+        public bool HasSeenRoom => roundsOfRoom > 0;
 
-        public RobotPlayer(HuntGame game, PracticeRoom room, bool taps = true)
+        /// <summary>The creature it stands by and looks at, or 0 while it is walking.</summary>
+        public int StandsBy => double.IsNaN(arrivedAt) || !double.IsNaN(watchUntil) ? 0 : target;
+
+        public RobotPlayer(HuntGame game, PracticeRoom room, bool taps = true, bool pressesButtons = true)
         {
             this.game = game;
             this.room = room;
             this.taps = taps;
+            this.pressesButtons = pressesButtons;
             position = room.Walk[0];
             Look = new SeekerLook(position, new Vec3(0, 0, 1), true);
         }
@@ -48,7 +55,8 @@ namespace CreatureHunt.Pretend
             switch (game.Phase)
             {
                 case GamePhase.Start:
-                    game.StartScan();
+                    if (pressesButtons)
+                        game.StartScan();
                     break;
                 case GamePhase.Scanning:
                     Scan(now, step);
@@ -69,8 +77,10 @@ namespace CreatureHunt.Pretend
             if (WalkTo(room.Walk[nextPoint], step))
                 nextPoint++;
             double turn = now / TurnSeconds * 2 * Math.PI;
-            Look = new SeekerLook(position, new Vec3((float)Math.Sin(turn), -0.6f, (float)Math.Cos(turn)), true);
-            if (roundsOfRoom > 0 && game.CanFinishScan)
+            // From nearly level to nearly at its own feet.
+            float down = -1.3f + (float)Math.Cos(turn * 0.7);
+            Look = new SeekerLook(position, new Vec3((float)Math.Sin(turn), down, (float)Math.Cos(turn)), true);
+            if (pressesButtons && HasSeenRoom && game.CanFinishScan)
                 game.FinishScan();
         }
 
@@ -79,6 +89,12 @@ namespace CreatureHunt.Pretend
             HiddenCreature creature = game.Round.Creatures.FirstOrDefault(c => c.Id == target && !c.IsFound);
             if (creature == null)
             {
+                // Watches what it found for a moment before it goes on.
+                if (target != 0 && double.IsNaN(watchUntil))
+                    watchUntil = now + WatchSeconds;
+                if (now < watchUntil)
+                    return;
+                watchUntil = double.NaN;
                 creature = game.Round.Creatures.Where(c => !c.IsFound).OrderBy(c => Flat.Distance(position, c.Pose.Position)).First();
                 target = creature.Id;
                 arrivedAt = double.NaN;

@@ -20,7 +20,7 @@ namespace CreatureHunt.Editor
     public static class BareSceneBuilder
     {
         public const string ScenePath = "Assets/CreatureHunt/Scenes/BareTest.unity";
-        const string GeneratedFolder = "Assets/CreatureHunt/Generated";
+        internal const string GeneratedFolder = "Assets/CreatureHunt/Generated";
 
         public static void Build(string buildSha)
         {
@@ -99,14 +99,14 @@ namespace CreatureHunt.Editor
             return camera;
         }
 
-        static void AddLight()
+        internal static void AddLight()
         {
             var lightObject = new GameObject("Light", typeof(Light));
             lightObject.GetComponent<Light>().type = LightType.Directional;
             lightObject.transform.rotation = Quaternion.Euler(50f, -30f, 0f);
         }
 
-        static Canvas AddCanvas()
+        internal static Canvas AddCanvas()
         {
             new GameObject("Event System", typeof(EventSystem), typeof(InputSystemUIInputModule));
 
@@ -138,7 +138,7 @@ namespace CreatureHunt.Editor
         }
 
         // The screen's parts are private serialized fields, so they are set the way the Inspector would set them.
-        static void Wire(Object target, params (string field, Object value)[] fields)
+        internal static void Wire(Object target, params (string field, Object value)[] fields)
         {
             var serialized = new SerializedObject(target);
             foreach ((string field, Object value) in fields)

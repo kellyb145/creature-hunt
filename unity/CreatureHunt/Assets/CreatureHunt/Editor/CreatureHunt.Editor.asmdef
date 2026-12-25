@@ -3,6 +3,8 @@
     "rootNamespace": "CreatureHunt.Editor",
     "references": [
         "CreatureHunt.Core",
+        "CreatureHunt.Game",
+        "CreatureHunt.Pretend",
         "CreatureHunt.Ar",
         "CreatureHunt.UI",
         "Unity.InputSystem",

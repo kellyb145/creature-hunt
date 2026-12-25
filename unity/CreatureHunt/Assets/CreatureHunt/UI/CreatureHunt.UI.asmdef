@@ -9,5 +9,6 @@
         "Unity.XR.ARSubsystems",
         "Unity.XR.CoreUtils"
     ],
+    "includePlatforms": ["Editor", "iOS"],
     "autoReferenced": true
 }
