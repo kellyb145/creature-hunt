@@ -14,7 +14,7 @@ namespace CreatureHunt.Game
         const float Near = 3, Far = 3.7f, Behind = 14;
 
         // How tall a creature is on the screen, as a part of its height, and where its feet are.
-        const float GreeterHeight = 0.32f, GreeterFeet = 0.62f;
+        const float GreeterHeight = 0.32f, GreeterFeet = 0.655f;
         const float DancerHeight = 0.24f, FrontFeet = 0.36f, BackFeet = 0.6f, OnlyFeet = 0.45f;
         const float SecondsBetweenTricks = 5;
         static readonly Color Sky = new Color32(140, 208, 245, 255);
@@ -122,11 +122,11 @@ namespace CreatureHunt.Game
             return view;
         }
 
-        // It comes up from behind the play button, looks about and goes down again.
+        // It bobs behind the play button and looks about. Its face can always be seen, also that of the ones with a leaf or horns on top.
         void PlaceGreeter()
         {
             float up = Mathf.SmoothStep(0, 1, 0.75f + 0.7f * Mathf.Sin(time * 1.1f));
-            Place(greeter, 0, GreeterFeet - 0.07f * (1 - up), GreeterHeight, Near, greeterMeters);
+            Place(greeter, 0, GreeterFeet - 0.025f * (1 - up), GreeterHeight, Near, greeterMeters);
             greeter.gameObject.SetActive(true);
             if (time % SecondsBetweenTricks < 0.05f && greeter.Move == Move.Idle)
                 greeter.PlayTooFar();
