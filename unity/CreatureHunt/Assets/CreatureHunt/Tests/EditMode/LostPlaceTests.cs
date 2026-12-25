@@ -386,6 +386,23 @@ namespace CreatureHunt.Tests
         }
 
         [Test]
+        public void One_creature_left_can_be_hidden_again([Values] Level level)
+        {
+            var walker = new Walker();
+            walker.Game.SetLevel(level);
+            walker.GoTo(GamePhase.Hunting);
+            HiddenCreature last = walker.Game.Round.Creatures[3];
+            foreach (HiddenCreature creature in walker.Game.Round.Creatures.Take(3))
+                walker.Find(creature);
+            walker.Stand(3, tracking: false);
+            walker.ScanRoom();
+            walker.Approve();
+
+            Assert.AreEqual(last.Species, walker.Game.Round.Creatures.Single().Species);
+            Assert.AreEqual((3, 4), (walker.Game.Found, walker.Game.Total));
+        }
+
+        [Test]
         public void Stopping_gives_up_the_finds()
         {
             Walker walker = In(GamePhase.Hunting);
