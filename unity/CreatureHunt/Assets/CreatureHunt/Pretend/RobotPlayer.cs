@@ -78,7 +78,7 @@ namespace CreatureHunt.Pretend
                     if (!PressesButtons || now - askedSince < SecondsToHold)
                         break;
                     askedSince = double.NaN;
-                    game.StartScan();
+                    game.AgreeToScan();
                     break;
                 case GamePhase.Scanning:
                     Scan(now, step);

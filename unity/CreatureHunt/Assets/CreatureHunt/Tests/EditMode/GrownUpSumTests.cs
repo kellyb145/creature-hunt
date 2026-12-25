@@ -185,19 +185,81 @@ namespace CreatureHunt.Tests
             HuntGame game = Approving();
             TypeWrong(game);
             Wait(game, 1);
-            game.GoToStart();
-            Assert.IsNull(game.Sum);
-            if (toSettings)
-                game.OpenSettings();
-            else
-                ScanAndAsk(game);
-            Assert.IsFalse(game.IsSumRight);
-            // A whole scan takes longer than the first wait.
-            Assert.AreEqual(!toSettings, game.CanAnswerSum);
-            Wait(game, 10);
+            for (int i = 0; i < 4; i++)
+            {
+                game.GoToStart();
+                Assert.IsNull(game.Sum);
+                if (toSettings)
+                    game.OpenSettings();
+                else
+                    game.AskToScan();
+                Assert.IsFalse(game.IsSumRight);
+                Assert.AreEqual(9 - 2 * i, game.Sum.Wait, 0.2);
+                Assert.IsFalse(game.CanAnswerSum);
+                Wait(game, 1);
+                // Straight from one to the other too.
+                game.AskToScan();
+                Assert.IsFalse(game.CanAnswerSum);
+                Wait(game, 1);
+            }
+            Wait(game, 2);
             Assert.IsTrue(game.CanAnswerSum);
             TypeWrong(game);
             Assert.AreEqual(20, game.Sum.Wait, 0.1, "the second wrong one");
+        }
+
+        [Test]
+        public void No_scan_begins_without_the_sum_and_the_approval_asks_a_new_one()
+        {
+            now = 0;
+            var game = new HuntGame(Species.All, 1);
+            game.AskToScan();
+            Assert.IsTrue(game.CanAnswerSum, "also before the iPad knows its place");
+            game.StartScan();
+            TypeWrong(game);
+            game.StartScan();
+            Assert.AreEqual(GamePhase.AskingGrownUp, game.Phase);
+            Wait(game, 10.1, tracking: false);
+            game.Solve();
+            Assert.IsTrue(game.IsSumRight);
+            Assert.AreEqual(GamePhase.AskingGrownUp, game.Phase, "the hold comes after it");
+            game.StartScan();
+            Assert.AreEqual(GamePhase.Scanning, game.Phase);
+            Assert.IsNull(game.Sum);
+
+            game = Approving();
+            Assert.IsFalse(game.IsSumRight, "it may be a child who scans and then holds the iPad");
+        }
+
+        [Test]
+        public void A_sum_that_was_solved_and_not_used_does_not_wait_for_a_child()
+        {
+            now = 0;
+            var game = new HuntGame(Species.All, 1);
+            game.AskToScan();
+            game.Solve();
+            Wait(game, 14);
+            Assert.IsTrue(game.IsSumRight);
+            Wait(game, 1.5);
+            Assert.IsFalse(game.IsSumRight);
+            game.StartScan();
+            Assert.AreEqual(GamePhase.AskingGrownUp, game.Phase);
+
+            game.Solve();
+            game.WasAway();
+            Assert.IsFalse(game.IsSumRight, "somebody else may have the iPad now");
+        }
+
+        [Test]
+        public void A_scan_from_the_settings_asks_for_a_new_sum()
+        {
+            var game = new HuntGame(Species.All, 1);
+            game.OpenSettings();
+            game.Solve();
+            game.AskToScan();
+            Assert.IsFalse(game.IsSumRight);
+            game.StartScan();
+            Assert.AreEqual(GamePhase.AskingGrownUp, game.Phase);
         }
 
         [Test]
@@ -263,7 +325,6 @@ namespace CreatureHunt.Tests
                 game.WasAway();
             else
                 game.AskToScan();
-            Assert.IsNull(game.Sum);
             Assert.IsFalse(game.IsSumRight);
             ScanAndAsk(game);
             Assert.IsFalse(game.IsSumRight);

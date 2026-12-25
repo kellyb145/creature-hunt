@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 
 namespace CreatureHunt.Core
@@ -39,6 +40,9 @@ namespace CreatureHunt.Core
         bool wasLost;
         Vec3 corrected;
 
+        /// <summary>For the log: which rule gave the last true, and its number.</summary>
+        public string Why { get; private set; } = "";
+
         /// <summary>Takes the next place as the first one.</summary>
         public void Forget()
         {
@@ -72,15 +76,24 @@ namespace CreatureHunt.Core
             (double at, Vec3 place, Vec3) last = recent[recent.Count - 1];
             double gap = now - last.at;
             if (gap > LongestLoss)
+            {
+                Why = FormattableString.Invariant($"tracking lost for {gap:0.00} s, most {LongestLoss:0.00} s");
                 return true;
+            }
             if (!tracking)
                 return false;
             if (wasLost || gap > Watched)
-                return !IsWithin(last.place, place, WalkingSpeed * gap);
+                return !IsWithin(last.place, place, WalkingSpeed * gap) && IsJumpFrom(last.place, gap);
             foreach ((double at, Vec3 before, _) in recent)
                 if (now - at <= Watched && !IsWithin(before, place, RunningSpeed * (now - at)))
-                    return true;
+                    return IsJumpFrom(before, now - at);
             return false;
+
+            bool IsJumpFrom(Vec3 before, double seconds)
+            {
+                Why = FormattableString.Invariant($"place jump of {Vec3.Distance(before, place):0.00} m in {seconds:0.00} s{(wasLost ? ", while tracking was lost" : "")}");
+                return true;
+            }
         }
 
         // Adds up what cannot have been a movement of the iPad. A correction that is taken back later is gone again.
@@ -108,7 +121,10 @@ namespace CreatureHunt.Core
             {
                 velocity = Plus(default, step, 1 / gap);
             }
-            return Length(corrected) > MostCorrected;
+            if (!(Length(corrected) > MostCorrected))
+                return false;
+            Why = FormattableString.Invariant($"summed corrections of {Length(corrected):0.00} m, most {MostCorrected:0.00} m");
+            return true;
         }
 
         // The last reading. When that one gave the place before it again, the one of the two from which this movement is smoother.

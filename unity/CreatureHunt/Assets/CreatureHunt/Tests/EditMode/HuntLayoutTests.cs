@@ -48,15 +48,17 @@ namespace CreatureHunt.Tests
         static bool IsBehindSum(Piece piece) => piece == Piece.Build || piece == Piece.TestScreen || piece == Piece.NewRoom;
 
         [Test]
-        public void The_button_that_approves_is_far_from_every_key()
+        public void The_button_to_hold_is_far_from_every_key()
         {
-            foreach ((PixelRect safe, HuntScreen screen, IReadOnlyDictionary<Piece, PixelRect> places) in All().Where(one => one.screen == HuntScreen.Approve))
+            foreach ((PixelRect safe, HuntScreen screen, IReadOnlyDictionary<Piece, PixelRect> places) in All()
+                .Where(one => one.screen == HuntScreen.Approve || one.screen == HuntScreen.CallGrownUp))
             {
+                Piece held = screen == HuntScreen.Approve ? Piece.Approve : Piece.BeginScan;
                 Piece[] keys = places.Keys.Where(HuntLayout.IsKey).ToArray();
                 Assert.AreEqual(12, keys.Length);
                 CollectionAssert.AreEquivalent(Enumerable.Range(0, 10), keys.Select(HuntLayout.DigitOf).Where(digit => digit != null));
                 foreach (Piece key in keys)
-                    Assert.Greater(places[key].X - places[Piece.Approve].Right, safe.Height * 0.04f, key.ToString());
+                    Assert.Greater(places[key].X - places[held].Right, safe.Height * 0.04f, $"{screen} {key}");
             }
         }
 

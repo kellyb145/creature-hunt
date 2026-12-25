@@ -1,6 +1,3 @@
-using System;
-using System.Globalization;
-
 namespace CreatureHunt.Core
 {
     /// <summary>
@@ -9,16 +6,11 @@ namespace CreatureHunt.Core
     /// </summary>
     public static class ApprovalWords
     {
-        public static string For(RoomModel room, Vec3 ipad)
-        {
-            const double feetInMeter = 3.28084;
-            string below = (Math.Max(0, ipad.Y - (room.FloorY ?? ipad.Y)) * feetInMeter).ToString("0.0", CultureInfo.InvariantCulture);
-            return "GROWN-UP: PLEASE CHECK THIS AREA\n"
-                + "Creatures hide only on the green squares. On the way to them, children may be led over the yellow too. "
-                + $"The blue line goes round the floor I chose, {below} feet below the iPad.\n"
-                + "Block off stairs, stoves, fireplaces and gates before children play.\n"
-                + "If green or yellow is on a bed or a table, or close to a drop or something hot, tap Scan again.\n"
-                + "If all is safe, solve the sum and then hold the button.";
-        }
+        public const string Text = "GROWN-UP: IS IT SAFE?\n"
+            + "\u2022 Creatures hide on green. Children may be led over yellow.\n"
+            + "\u2022 Block off stairs, stoves, fireplaces and gates. I can't see heat, and can miss stairs and glass.\n"
+            + "\u2022 Green or yellow on a bed or table? Scan again.\n"
+            + "\u2022 Green or yellow by a drop or something hot? Block it off, or scan again and stay 2 big steps away.\n"
+            + "\u2022 Safe? Solve the sum, then hold the button.";
     }
 }

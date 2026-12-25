@@ -1,5 +1,10 @@
+using System;
+
 namespace CreatureHunt.Core
 {
+    /// <summary>Low: over the approved floor and only held too low. Off: on the stairs, on another floor, or nobody can tell.</summary>
+    public enum HeightState { Fine, Low, Off }
+
     /// <summary>
     /// The game knows the way over one floor only. An iPad that is much higher or lower than usual above it is on the stairs, on
     /// another floor, or lies on the ground. What this cannot see: a child on a sofa or a low table, the first steps up a
@@ -13,17 +18,26 @@ namespace CreatureHunt.Core
         /// </summary>
         public const float Lowest = 0.3f, Highest = 2.0f;
 
+        /// <summary>An iPad that lies on the floor may seem this much below it, as the height of the floor is not known better.</summary>
+        public const float BelowFloor = 0.05f;
+
         // Once outside it has to come this much further back, or everything would flicker at the edge.
         const float Back = 0.05f;
 
-        bool isOutside;
+        HeightState state;
 
-        public bool IsInside(float aboveFloor)
+        /// <param name="isOverFloor">Asked only when it matters: whether this is surely over the approved floor, and no stairs are near.</param>
+        public HeightState Read(float aboveFloor, Func<bool> isOverFloor)
         {
-            float back = isOutside ? Back : 0;
-            // No number is outside too.
-            isOutside = !(aboveFloor >= Lowest + back && aboveFloor <= Highest - back);
-            return !isOutside;
+            float back = state == HeightState.Fine ? 0 : Back;
+            if (aboveFloor >= Lowest + back && aboveFloor <= Highest - back)
+                state = HeightState.Fine;
+            // Who came from the stairs is low again on the way up, and is not invited to go on before all is fine. No number is off too.
+            else if (state == HeightState.Off || !(aboveFloor >= -BelowFloor && aboveFloor < Highest / 2) || !isOverFloor())
+                state = HeightState.Off;
+            else
+                state = HeightState.Low;
+            return state;
         }
     }
 }

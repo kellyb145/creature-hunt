@@ -39,6 +39,7 @@ namespace CreatureHunt.UI
 
         TestLog log;
         TestLogFile logFile;
+        string guards = "";
         RoomStore rooms;
         ScreenUi ui;
         SharedSession session;
@@ -64,6 +65,7 @@ namespace CreatureHunt.UI
             logFile = new TestLogFile(Path.Combine(Application.persistentDataPath, "test-log.bin"));
             log = logFile.Load();
             savedChanges = log.Changes;
+            guards = HuntDirector.OpenLog().Read();
             rooms = new RoomStore(Path.Combine(Application.persistentDataPath, "rooms"));
             savedRoomExists = rooms.List().Count > 0;
             ui = ScreenUi.Build(canvas.transform, OnPressed, () => ui.HideResults(), BackToGame);
@@ -190,7 +192,7 @@ namespace CreatureHunt.UI
             ui.SetTexts(message, ButtonRules.WhyGreyed(facts), status);
             ui.SetAiming(aim.HasValue);
             if (ui.ResultsOpen)
-                ui.UpdateResults(log.ToText());
+                ui.UpdateResults(ResultsText());
         }
 
         void SaveLogIfChanged(double now)
@@ -232,9 +234,12 @@ namespace CreatureHunt.UI
                 case ScreenButton.Join: JoinRoom(); break;
                 case ScreenButton.PlaceCreature: Place(); break;
                 case ScreenButton.Measure: Measure(); break;
-                case ScreenButton.Results: ui.ShowResults(log.ToText()); break;
+                case ScreenButton.Results: ui.ShowResults(ResultsText()); break;
             }
         }
+
+        // Below it what the guards of the hunt did, as no computer is there to read the app's own log.
+        string ResultsText() => log.ToText() + "\n\nWhat paused or ended a hunt, the newest first:\n" + guards;
 
         void EndSession()
         {

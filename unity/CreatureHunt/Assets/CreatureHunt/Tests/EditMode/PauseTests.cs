@@ -88,7 +88,7 @@ namespace CreatureHunt.Tests
             child.Tick();
             Assert.AreEqual(GamePhase.AskingGrownUp, child.Game.Phase);
             Assert.IsNull(child.Game.Round);
-            child.Game.StartScan();
+            child.Game.AgreeToScan();
             child.Scan();
             child.Approve();
             Assert.AreNotSame(before, child.Game.Round);
@@ -109,7 +109,7 @@ namespace CreatureHunt.Tests
             child.Tick();
             Assert.AreEqual(GamePhase.AskingGrownUp, child.Game.Phase);
             Assert.AreEqual((2, 4), (child.Game.Found, child.Game.Total));
-            child.Game.StartScan();
+            child.Game.AgreeToScan();
             child.Scan();
             child.Approve();
             Assert.AreEqual(2, child.Game.Round.Left);
@@ -127,7 +127,7 @@ namespace CreatureHunt.Tests
                 child.Find(creature);
             child.Game.WasAway();
             child.Tick();
-            child.Game.StartScan();
+            child.Game.AgreeToScan();
             // Only a little of the room is walked this time.
             child.Stand(1);
             foreach (Vec3 step in child.Room.Walk)
@@ -219,7 +219,7 @@ namespace CreatureHunt.Tests
             child.Tick();
             Assert.AreEqual(GamePhase.AskingGrownUp, child.Game.Phase);
             Assert.IsFalse(child.Game.CanFinishScan);
-            child.Game.StartScan();
+            child.Game.AgreeToScan();
             Assert.AreEqual(GamePhase.Scanning, child.Game.Phase);
             Assert.IsFalse(child.Game.CanFinishScan);
             Assert.AreEqual(0, child.Game.ScanFill);
@@ -232,7 +232,7 @@ namespace CreatureHunt.Tests
             child.Stand(12, tracking: false);
             Assert.AreEqual(GamePhase.AskingGrownUp, child.Game.Phase);
             Assert.AreEqual(Notice.None, child.Game.Notice, "it is a screen of its own");
-            child.Game.StartScan();
+            child.Game.AgreeToScan();
             // ARKit gives the new room its own number, and that is no second restart.
             child.RoomNumber++;
             child.Stand(3, tracking: false);
@@ -255,6 +255,166 @@ namespace CreatureHunt.Tests
             Assert.AreEqual(Notice.None, child.Game.Notice);
             child.Stand(1, tracking: false);
             Assert.AreEqual(Notice.LookAround, child.Game.Notice);
+        }
+
+        // Straight up or down from where it is, a little in each frame.
+        static void MoveTo(Child child, float height, float inFrame = 0.02f)
+        {
+            while (Math.Abs(child.At.Y - height) > 0.001f)
+            {
+                child.At = new Vec3(child.At.X, child.At.Y + Math.Max(-inFrame, Math.Min(inFrame, height - child.At.Y)), child.At.Z);
+                child.Tick();
+            }
+        }
+
+        [Test]
+        public void Held_low_over_the_approved_floor_the_iPad_only_asks_to_be_lifted([Values(0.25f, 0.1f, -0.02f)] float height)
+        {
+            // On the lap of a child who sits on the floor, or put down there, where the floor is known to a few centimeters only.
+            Child child = Child.Hunting(Level.Easy);
+            child.Stand(22);
+            HuntRound round = child.Game.Round;
+            HiddenCreature creature = round.Creatures[0];
+            child.GoTo(creature.Pose.Position);
+            MoveTo(child, 0.31f);
+            Assert.IsTrue(child.Game.ShowsCreatures);
+            child.Cues.Clear();
+            MoveTo(child, height);
+            Assert.IsFalse(child.Game.ShowsCreatures);
+            Assert.IsNull(child.Game.CurrentHints.TargetId);
+            child.Stand(1.1);
+            Assert.AreEqual(Notice.HoldUp, child.Game.Notice);
+            child.Stand(20);
+            child.Game.Tap(creature.Id);
+            Assert.IsFalse(creature.IsFound);
+            CollectionAssert.AreEqual(new[] { CueKind.HeldLow, CueKind.HeldLow }, child.Cues.Select(cue => cue.kind), "now, and again after 15 seconds");
+
+            MoveTo(child, 0.4f);
+            Assert.AreEqual(GamePhase.Hunting, child.Game.Phase, "it goes on by itself");
+            Assert.AreEqual(Notice.None, child.Game.Notice);
+            Assert.AreSame(round, child.Game.Round);
+            Assert.IsTrue(child.Game.ShowsCreatures);
+        }
+
+        [Test]
+        public void Low_and_not_surely_over_the_approved_floor_a_grown_up_is_called([Values] bool isStairway)
+        {
+            // Down the stairs behind the living room, half a second for each step, with the iPad 0.8 m above the child's feet. Or
+            // held low where nobody walked during the scan.
+            var child = new Child(PracticeRooms.StairsDown());
+            child.Game.SetLevel(Level.Easy);
+            child.Game.ScanNow();
+            child.Scan();
+            child.Approve();
+            child.Stand(22);
+            child.GoTo(new Vec3(0.75f, 0, 1.9f));
+            MoveTo(child, 0.8f);
+            child.Cues.Clear();
+            for (float z = 1.9f; z < 4.5f; z += 0.025f)
+            {
+                float step = isStairway ? -0.18f * (float)Math.Ceiling(Math.Max(0, z - 2.5f) / 0.25f) : 0;
+                child.At = new Vec3(0.75f, Math.Max(child.At.Y - 0.05f, isStairway ? 0.8f + step : 0.2f), z);
+                child.Tick();
+                Assert.AreNotEqual(Notice.HoldUp, child.Game.Notice, $"at {z:0.00} m, {child.At.Y:0.00} m high");
+                if (child.At.Y < 0.3f)
+                    Assert.IsFalse(child.Game.ShowsCreatures);
+            }
+            Assert.AreEqual(Notice.GetGrownUp, child.Game.Notice);
+            Assert.IsEmpty(child.When(CueKind.HeldLow));
+            Assert.IsNotEmpty(child.When(CueKind.WrongHeight));
+        }
+
+        [Test]
+        public void The_log_says_what_ended_or_paused_a_hunt_and_by_how_much()
+        {
+            var log = new List<string>();
+            Child Begin()
+            {
+                Child child = Child.Hunting(Level.Easy);
+                child.Stand(1);
+                log.Clear();
+                child.Game.Report = log.Add;
+                return child;
+            }
+            void Expect(string words, string number)
+            {
+                Assert.AreEqual(1, log.Count, words + ": " + string.Join(" / ", log));
+                StringAssert.StartsWith(words, log[0]);
+                StringAssert.Contains(number, log[0]);
+                log.Clear();
+            }
+
+            Child hunt = Begin();
+            hunt.At = new Vec3(hunt.At.X + 1.5f, hunt.At.Y, hunt.At.Z);
+            hunt.Tick();
+            Expect("Ended in Hunting: place jump", "1.50 m");
+            hunt.At = new Vec3(hunt.At.X + 1.5f, hunt.At.Y, hunt.At.Z);
+            hunt.Tick();
+            Assert.IsEmpty(log, "nothing was going on any more");
+
+            hunt = Begin();
+            for (int i = 0; i < 3; i++)
+            {
+                hunt.At = new Vec3(hunt.At.X, hunt.At.Y, hunt.At.Z + 0.19f);
+                hunt.Now += 0.03 - Child.Frame;
+                hunt.Tick();
+                hunt.Stand(1);
+            }
+            Expect("Ended in Hunting: summed corrections", "0.38 m");
+
+            hunt = Begin();
+            hunt.Game.WatchedPlaces = hunt.Game.PlacesToWatch.Select(p => new Vec3(p.X + 0.3f, p.Y, p.Z)).ToArray();
+            hunt.Tick();
+            Expect("Ended in Hunting: anchor", "0.30 m");
+
+            hunt = Begin();
+            hunt.RoomNumber++;
+            hunt.Tick();
+            Expect("Ended in Hunting: new room", "");
+
+            hunt = Begin();
+            hunt.Stand(1.2, tracking: false);
+            Expect("Paused: tracking", "1.0");
+            hunt.Stand(0.1);
+            Expect("Goes on", " s");
+            hunt.Stand(2.5, tracking: false);
+            Assert.AreEqual(2, log.Count);
+            StringAssert.StartsWith("Ended in Paused: tracking", log[1]);
+            StringAssert.Contains("2.25 s", log[1]);
+            log.Clear();
+
+            hunt = Begin();
+            MoveTo(hunt, 0.2f);
+            hunt.Stand(1.2);
+            Expect("Paused: height", "0.20 m");
+            MoveTo(hunt, 0.5f);
+            log.Clear();
+            MoveTo(hunt, 2.4f);
+            hunt.Stand(1.2);
+            Expect("Paused: height", " m");
+
+            hunt = Begin();
+            hunt.Game.WasAway(12.3);
+            Expect("Ended in Hunting: time away", "12.3 s");
+        }
+
+        [Test]
+        public void From_low_to_below_the_floor_a_grown_up_is_called_at_once_and_nothing_but_the_right_height_ends_it()
+        {
+            Child child = Child.Hunting(Level.Easy);
+            MoveTo(child, 0.2f);
+            child.Stand(2);
+            Assert.AreEqual(Notice.HoldUp, child.Game.Notice);
+            child.Cues.Clear();
+            MoveTo(child, -0.1f);
+            Assert.AreEqual(Notice.GetGrownUp, child.Game.Notice);
+            CollectionAssert.AreEqual(new[] { CueKind.WrongHeight }, child.Cues.Select(cue => cue.kind));
+            MoveTo(child, 0.2f);
+            child.Stand(1);
+            Assert.AreEqual(Notice.GetGrownUp, child.Game.Notice, "on the way up the stairs again");
+            MoveTo(child, 0.5f);
+            Assert.AreEqual(Notice.None, child.Game.Notice);
+            Assert.IsTrue(child.Game.ShowsCreatures);
         }
 
         [Test]
@@ -331,6 +491,7 @@ namespace CreatureHunt.Tests
             To(0.6f);
             Assert.IsTrue(child.Game.ShowsCreatures);
             Assert.IsEmpty(child.When(CueKind.WrongHeight));
+            Assert.IsEmpty(child.When(CueKind.HeldLow));
         }
 
         [Test]
@@ -348,6 +509,8 @@ namespace CreatureHunt.Tests
             MainButton.Press(child.Game);
             Assert.AreEqual(GamePhase.AskingGrownUp, child.Game.Phase);
             child.Game.StartScan();
+            Assert.AreEqual(GamePhase.AskingGrownUp, child.Game.Phase, "a child can hold a button, but not solve the sum");
+            child.Game.AgreeToScan();
             Assert.AreEqual(GamePhase.Scanning, child.Game.Phase);
         }
 
@@ -385,7 +548,7 @@ namespace CreatureHunt.Tests
             MainButton.Press(child.Game);
             Assert.AreEqual(GamePhase.AskingGrownUp, child.Game.Phase);
             Assert.IsFalse(child.Game.CanPlayAgain);
-            child.Game.StartScan();
+            child.Game.AgreeToScan();
             child.Scan();
             child.Approve();
             Assert.AreEqual(4, child.Game.Round.Left);
@@ -410,7 +573,7 @@ namespace CreatureHunt.Tests
             Assert.IsNull(child.Game.Round);
             Assert.AreEqual(GamePhase.AskingGrownUp, child.Game.Phase);
             Assert.IsNull(child.Game.PlacesToWatch);
-            child.Game.StartScan();
+            child.Game.AgreeToScan();
             child.Scan();
             child.Game.WatchedPlaces = null;
             child.Approve();

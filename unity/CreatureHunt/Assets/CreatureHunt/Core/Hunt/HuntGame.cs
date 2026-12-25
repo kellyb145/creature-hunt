@@ -34,10 +34,12 @@ namespace CreatureHunt.Core
         /// <summary>Nothing may be scanned before a grown-up is there.</summary>
         GrownUpAsked,
         /// <summary>The iPad is not at the height at which somebody holds it on the approved floor.</summary>
-        WrongHeight }
+        WrongHeight,
+        /// <summary>The iPad is held low over the approved floor, and only has to be lifted a little.</summary>
+        HeldLow }
 
     /// <summary>A big picture in the middle of the screen about something that has to be done first.</summary>
-    public enum Notice { None, LookAround, MoreRoom, FloorInDoubt, CameraOff, GetGrownUp }
+    public enum Notice { None, LookAround, MoreRoom, FloorInDoubt, CameraOff, GetGrownUp, HoldUp }
 
     public readonly struct Cue
     {
@@ -144,9 +146,10 @@ namespace CreatureHunt.Core
         double askedAt;
         double approvedAt;
         HeightBand height = new HeightBand();
-        bool isHeightFine = true;
+        HeightState heightState;
         double heightFineAt;
-        double heightToldAt = double.NegativeInfinity;
+        Notice heightTold;
+        double heightToldAt;
         bool foundPlaces;
         ScanProgress progress = new ScanProgress();
         double readySince = double.NaN;
@@ -204,16 +207,16 @@ namespace CreatureHunt.Core
         public bool IsAreaReady { get; private set; }
 
         /// <summary>
-        /// The sum a grown-up solves before the hold counts, and before the settings, or null when nobody is asked. It is the
-        /// same one for both, so that a wait after a wrong answer cannot be gone round.
+        /// The sum a grown-up solves before every scan, before the area is approved, and before the settings, or null when nobody
+        /// is asked. It is one object for all three, so that a wait after a wrong answer cannot be gone round.
         /// </summary>
-        public GrownUpSum Sum => Proposed != null || IsInSettings ? sum : null;
+        public GrownUpSum Sum => Proposed != null || IsInSettings || Phase == GamePhase.AskingGrownUp ? sum : null;
 
-        /// <summary>True once the sum was solved for this area, or for the settings this time.</summary>
+        /// <summary>True once the sum was solved for this scan, for this area, or for the settings this time.</summary>
         public bool IsSumRight => Sum != null && sum.IsRight;
 
         /// <summary>False for a while after a wrong answer, and while the iPad does not know its place in the area to approve.</summary>
-        public bool CanAnswerSum => Sum != null && sum.CanType && (Look.Tracking || IsInSettings);
+        public bool CanAnswerSum => Sum != null && sum.CanType && (Look.Tracking || Proposed == null);
 
         /// <summary>True while the screen for grown-ups is open, behind the sum.</summary>
         public bool IsInSettings { get; private set; }
@@ -239,7 +242,7 @@ namespace CreatureHunt.Core
         public bool ShowsCreatures => Round != null && IsOnFloor && !IsDancing;
 
         // Only then does a place on the approved floor mean anything to who holds the iPad.
-        bool IsOnFloor => Look.Tracking && isHeightFine;
+        bool IsOnFloor => Look.Tracking && heightState == HeightState.Fine;
 
         /// <summary>True when the party is going on, which is only on the screen.</summary>
         public bool IsDancing { get; private set; }
@@ -264,6 +267,12 @@ namespace CreatureHunt.Core
 
         /// <summary>True when somebody wants to play and the iPad has to find its place first.</summary>
         public bool WaitsToPlay => waitsToPlay;
+
+        /// <summary>
+        /// Hears in one line which guard ended or paused something, and its number, for a try-out on a real iPad. There is nothing
+        /// personal in it: no picture, no name, and no place in the room.
+        /// </summary>
+        public Action<string> Report { get; set; }
 
         /// <summary>Tells whether a creature is on the screen, for the ring round it.</summary>
         public Func<HiddenCreature, bool> IsInView { get; set; }
@@ -329,15 +338,16 @@ namespace CreatureHunt.Core
             }
             ForgetRoom();
             cues.Clear();
+            sum.Renew();
             Phase = GamePhase.AskingGrownUp;
             askedAt = now;
             cues.Enqueue(new Cue(CueKind.GrownUpAsked));
         }
 
-        /// <summary>The grown-up is there and has held the button.</summary>
+        /// <summary>The grown-up has solved the sum and held the button. Before the sum is solved this does nothing.</summary>
         public void StartScan()
         {
-            if (Phase == GamePhase.AskingGrownUp)
+            if (Phase == GamePhase.AskingGrownUp && IsSumRight)
                 BeginScan();
         }
 
@@ -350,7 +360,7 @@ namespace CreatureHunt.Core
             Checked = null;
             Round = null;
             CurrentHints = default;
-            isHeightFine = true;
+            heightState = HeightState.Fine;
         }
 
         void BeginScan()
@@ -490,9 +500,14 @@ namespace CreatureHunt.Core
         /// Call when the app comes back after it was away, for however short a time. The iPad may have moved meanwhile and can
         /// come back with every place shifted and say nothing, so no place from before is used again.
         /// </summary>
-        public void WasAway()
+        /// <param name="seconds">How long it was away, for the log.</param>
+        public void WasAway(double seconds = 0)
         {
             guard.Forget();
+            ReportEnd(FormattableString.Invariant($"time away of {seconds:0.0} s"));
+            // Somebody else may hold the iPad now.
+            if (Phase == GamePhase.AskingGrownUp)
+                sum.Renew();
             LosePlaces();
         }
 
@@ -508,6 +523,13 @@ namespace CreatureHunt.Core
             PlacesToWatch = null;
             foundBefore = Found;
             Round = null;
+        }
+
+        // Only when there was something to end.
+        void ReportEnd(string why)
+        {
+            if (room != null || Proposed != null || Phase == GamePhase.Scanning)
+                Report?.Invoke($"Ended in {Phase}: {why}");
         }
 
         void ForgetHunt()
@@ -526,9 +548,17 @@ namespace CreatureHunt.Core
                 guard.Forget();
             bool isJump = guard.Tick(now, Look.Position, Look.Tracking);
             // Looked at only here, before anything is shown or can be touched in this frame.
-            isJump |= AreaWatch.HasMoved(PlacesToWatch, WatchedPlaces);
+            bool hasMoved = AreaWatch.HasMoved(PlacesToWatch, WatchedPlaces);
             if (!isNewRoom || !expectsNewRoom || Phase != GamePhase.Scanning || walked.Steps.Count > 0)
-                return isNewRoom || isJump;
+            {
+                if (isNewRoom)
+                    ReportEnd("new room of the iPad");
+                else if (isJump)
+                    ReportEnd(guard.Why);
+                else if (hasMoved)
+                    ReportEnd(FormattableString.Invariant($"anchor moved by {AreaWatch.Moved(PlacesToWatch, WatchedPlaces):0.00} m, most {AreaWatch.MostMoved:0.00} m"));
+                return isNewRoom || isJump || hasMoved;
+            }
             expectsNewRoom = false;
             walked = new SafeArea();
             return false;
@@ -559,9 +589,16 @@ namespace CreatureHunt.Core
             CheckHeight();
             bool isLost = IsLostNow();
             if (Phase == GamePhase.Hunting && (isLost || now - heightFineAt >= SecondsUntilHeightIsTold - Rounding))
+            {
                 Phase = GamePhase.Paused;
+                if (isLost)
+                    Report?.Invoke(FormattableString.Invariant($"Paused: tracking lost for {tracking.LostSeconds:0.00} s"));
+            }
             else if (Phase == GamePhase.Paused && IsOnFloor)
+            {
+                Report?.Invoke(FormattableString.Invariant($"Goes on after a pause of {now - PhaseSince:0.00} s"));
                 Phase = GamePhase.Hunting;
+            }
             if (waitsToPlay && !CanPlayAgain)
                 AskToScan();
             else if (waitsToPlay && Look.Tracking)
@@ -576,7 +613,12 @@ namespace CreatureHunt.Core
             else if (Phase == GamePhase.Approving)
                 WaitForApproval(passed);
             else if (Phase == GamePhase.AskingGrownUp)
+            {
+                // The grown-up solved the sum and went away, and a child could hold the button now.
+                if (sum.IsRight && now - askedAt >= SecondsBetweenAsking - Rounding)
+                    sum.Renew();
                 AskAgain(CueKind.GrownUpAsked);
+            }
             else if (Phase == GamePhase.Hunting)
             {
                 FindByLooking();
@@ -592,8 +634,8 @@ namespace CreatureHunt.Core
         void CheckHeight()
         {
             if (Look.Tracking)
-                isHeightFine = !(room?.FloorY is float floor) || height.IsInside(Look.Position.Y - floor);
-            if (isHeightFine || !Look.Tracking)
+                heightState = room?.FloorY is float floor ? height.Read(Look.Position.Y - floor, () => room.Ground.IsOverFloor(Look.Position)) : HeightState.Fine;
+            if (heightState == HeightState.Fine || !Look.Tracking)
                 heightFineAt = now;
         }
 
@@ -619,8 +661,8 @@ namespace CreatureHunt.Core
             bool needsPlace = Phase != GamePhase.Start && Phase != GamePhase.Party && Phase != GamePhase.AskingGrownUp || waitsToPlay;
             if (isLost && needsPlace)
                 return Notice.LookAround;
-            if (Phase == GamePhase.Paused && !isHeightFine)
-                return Notice.GetGrownUp;
+            if (Phase == GamePhase.Paused && heightState != HeightState.Fine)
+                return heightState == HeightState.Low ? Notice.HoldUp : Notice.GetGrownUp;
             if (Phase != GamePhase.Scanning)
                 return Notice.None;
             if (doubtSeconds >= SecondsUntilDoubtIsTold)
@@ -637,12 +679,18 @@ namespace CreatureHunt.Core
                 lostToldAt = now;
                 cues.Enqueue(new Cue(CueKind.Lost));
             }
-            if (Notice != Notice.GetGrownUp)
+            bool isAboutHeight = Notice == Notice.GetGrownUp || Notice == Notice.HoldUp;
+            if (Notice != heightTold)
+            {
                 heightToldAt = double.NegativeInfinity;
-            else if (now - heightToldAt >= SecondsBetweenAsking)
+                if (isAboutHeight)
+                    Report?.Invoke(FormattableString.Invariant($"Paused: height {Look.Position.Y - (room.FloorY ?? 0):0.00} m above the floor, {heightState}"));
+            }
+            heightTold = Notice;
+            if (isAboutHeight && now - heightToldAt >= SecondsBetweenAsking)
             {
                 heightToldAt = now;
-                cues.Enqueue(new Cue(CueKind.WrongHeight));
+                cues.Enqueue(new Cue(Notice == Notice.HoldUp ? CueKind.HeldLow : CueKind.WrongHeight));
             }
             if (Notice != Notice.CameraOff)
                 cameraToldAt = double.NegativeInfinity;

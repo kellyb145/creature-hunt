@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using CreatureHunt.Core;
 using UnityEngine;
@@ -39,17 +40,28 @@ namespace CreatureHunt.Game
         FootprintTrail footprints;
         TargetRing ring;
         HuntRound shown;
-        RoomModel areaShown, wordsAbout;
+        RoomModel areaShown;
         IReadOnlyList<Vec3> watched;
         AreaView area;
         ScanDots dots;
         StageShow show;
         Icons icons;
         bool isAway;
+        DateTime awaySince;
 
         /// <summary>The seconds the game goes by, and those since the frame before. Tests put something else here.</summary>
         internal static Func<double> Clock = () => Time.timeAsDouble;
         internal static Func<float> Step = () => Time.deltaTime;
+
+        /// <summary>Who says the lines. Tests put something else here.</summary>
+#if UNITY_IOS && !UNITY_EDITOR
+        internal static Func<Canvas, IVoice> MakeVoice = _ => new IosVoice();
+#else
+        internal static Func<Canvas, IVoice> MakeVoice = CaptionVoice.Make;
+#endif
+
+        /// <summary>Another place for the log of the guards, for tests, or null.</summary>
+        internal static string LogPath;
 
         static double Now => Clock();
 
@@ -59,6 +71,7 @@ namespace CreatureHunt.Game
         internal ArrowView Arrow => arrow;
         internal FootprintTrail Footprints => footprints;
         internal TargetRing Ring => ring;
+        internal AreaView Area => area;
 
         internal StageShow Show => show;
         public HuntScreens Screens { get; private set; }
@@ -69,6 +82,7 @@ namespace CreatureHunt.Game
             Game = new HuntGame(Species.InHunt, seed);
             Choices.ApplyTo(Game);
             Game.IsInView = IsOnScreen;
+            Game.Report = WriteLog;
             voice?.Silence();
             if (Screens != null)
                 Screens.CloseExtras();
@@ -80,11 +94,7 @@ namespace CreatureHunt.Game
                 ?? throw new InvalidOperationException("The hunt's room source is missing or is not an IRoomSource.");
             factory = new CreatureFactory(creatureModels, creatureMaterial);
             NewGame(Environment.TickCount);
-#if UNITY_IOS && !UNITY_EDITOR
-            voice = new VoiceQueue(new IosVoice());
-#else
-            voice = new VoiceQueue(CaptionVoice.Make(canvas));
-#endif
+            voice = new VoiceQueue(MakeVoice(canvas));
             sounds = gameObject.AddComponent<GameSounds>();
             stage = Stage.Make(source.Camera);
             arrow = new ArrowView(stage, creatureMaterial);
@@ -97,6 +107,23 @@ namespace CreatureHunt.Game
             Screens = HuntScreens.Make(canvas, icons, buildSha);
             Screens.Pressed += Press;
             Screens.ApproveHeld += held => Game.HoldApprove(held);
+        }
+
+        /// <summary>What the guards did, as the test screen shows it under its results.</summary>
+        public static GuardLog OpenLog() => new GuardLog(LogPath ?? Path.Combine(Application.persistentDataPath, "guard-log.txt"));
+
+        static void WriteLog(string line)
+        {
+            Debug.Log("GUARD " + line);
+            try
+            {
+                OpenLog().Add(line, DateTime.Now);
+            }
+            catch (Exception failure) when (failure is IOException || failure is UnauthorizedAccessException)
+            {
+                // The line is in the app's own log all the same, and a full disk must not end a hunt.
+                Debug.LogWarning("The log of the guards could not be saved: " + failure.Message);
+            }
         }
 
         void Press(Piece piece)
@@ -201,9 +228,12 @@ namespace CreatureHunt.Game
         void OnApplicationPause(bool paused)
         {
             if (paused)
+            {
                 voice?.Silence();
+                awaySince = DateTime.UtcNow;
+            }
             if (!paused && isAway)
-                Game.WasAway();
+                Game.WasAway((DateTime.UtcNow - awaySince).TotalSeconds);
             isAway = paused;
         }
 
@@ -227,6 +257,8 @@ namespace CreatureHunt.Game
                 Touch(finger);
             PlayCues();
             TalkAboutScan();
+            if (Game.Round != null && !Game.ShowsCreatures)
+                voice.EndInvitations(Now);
             voice.Tick(Now);
             Screens.Tick(Game, Step());
             show.Tick(Game, Step());
@@ -280,27 +312,27 @@ namespace CreatureHunt.Game
                         break;
                     case CueKind.GrownUpAsked:
                         source.SetScanning(false);
-                        // What was being said is about a hunt or an area that is gone.
-                        voice.Silence();
                         Tell(VoiceLine.CallGrownUp, Sound.Tap);
                         break;
                     case CueKind.WrongHeight:
-                        voice.Silence();
                         Tell(VoiceLine.GetGrownUp, Sound.Tap);
+                        break;
+                    case CueKind.HeldLow:
+                        Answer(VoiceLine.HoldUp);
                         break;
                     case CueKind.ApprovalAsked:
                         source.SetScanning(false);
-                        voice.Silence();
+                        voice.EndTalk(Now);
                         Tell(VoiceLine.CheckArea, Sound.Tap);
                         break;
                     case CueKind.WentToStart:
                         source.SetScanning(false);
-                        voice.Silence();
+                        voice.EndTalk(Now);
                         Tell(VoiceLine.Welcome, Sound.Tap);
                         break;
                     case CueKind.HuntStarted:
                         source.SetScanning(false);
-                        voice.Silence();
+                        voice.EndTalk(Now);
                         Tell(VoiceLine.HuntStart, Sound.Giggle);
                         break;
                     case CueKind.Found:
@@ -419,9 +451,6 @@ namespace CreatureHunt.Game
         {
             if (area != null)
                 area.gameObject.SetActive(Game.Look.Tracking);
-            if (Game.Proposed != wordsAbout && Game.Proposed != null)
-                Screens.ApprovalWords = ApprovalWords.For(Game.Proposed, Game.Look.Position);
-            wordsAbout = Game.Proposed;
             RoomModel proposed = Game.IsAreaReady ? Game.Proposed : null;
             if (areaShown == proposed)
                 return;

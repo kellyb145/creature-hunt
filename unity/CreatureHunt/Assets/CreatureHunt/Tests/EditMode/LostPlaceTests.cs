@@ -405,7 +405,7 @@ namespace CreatureHunt.Tests
                 walker.Seen = new RoomSurface[0];
             walker.Stand(10, tracking: false);
             CollectionAssert.AreEqual(new[] { CueKind.GrownUpAsked }, walker.Cues().Where(cue => cue != CueKind.Lost));
-            walker.Game.StartScan();
+            walker.Game.AgreeToScan();
             walker.Stand(20, tracking: false);
             CollectionAssert.AreEqual(new[] { CueKind.ScanStarted }, walker.Cues().Where(cue => cue != CueKind.Lost));
 
@@ -463,7 +463,7 @@ namespace CreatureHunt.Tests
                 Assert.AreEqual(1, walker.Game.Found);
                 Assert.AreEqual(4, walker.Game.Total);
                 walker.Jump(0, -0.6f);
-                walker.Game.StartScan();
+                walker.Game.AgreeToScan();
                 walker.ScanRoom();
                 walker.Game.FinishScan();
                 Assert.IsNull(walker.Game.Round, "a grown-up has to approve again");
@@ -496,7 +496,7 @@ namespace CreatureHunt.Tests
             foreach (HiddenCreature creature in walker.Game.Round.Creatures.Take(3))
                 walker.Find(creature);
             walker.Stand(3, tracking: false);
-            walker.Game.StartScan();
+            walker.Game.AgreeToScan();
             walker.ScanRoom();
             walker.Approve();
 

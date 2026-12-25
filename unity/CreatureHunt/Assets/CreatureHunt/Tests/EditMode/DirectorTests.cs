@@ -33,6 +33,22 @@ namespace CreatureHunt.Tests
         public void SetScanning(bool on) { }
     }
 
+    /// <summary>Remembers what was said, and speaks about as long as a voice does.</summary>
+    sealed class Recorder : IVoice
+    {
+        public readonly List<string> Said = new List<string>();
+        double endsAt;
+
+        public bool IsSpeaking => HuntDirector.Clock() < endsAt;
+        public void Stop() => endsAt = 0;
+
+        public void Say(string text)
+        {
+            Said.Add(text);
+            endsAt = HuntDirector.Clock() + text.Length * 0.06;
+        }
+    }
+
     /// <summary>The whole game as it is on the iPad, one frame at a time, in a room made by a test.</summary>
     sealed class DirectorInARoom : IDisposable
     {
@@ -43,9 +59,16 @@ namespace CreatureHunt.Tests
         readonly Material material = new Material(Shader.Find("CreatureHunt/Soft"));
         readonly Func<double> clock = HuntDirector.Clock;
         readonly Func<float> step = HuntDirector.Step;
+        readonly Func<Canvas, IVoice> makeVoice = HuntDirector.MakeVoice;
+        readonly string logPath = HuntDirector.LogPath;
         double now;
 
         public readonly HuntDirector Director;
+        public readonly Recorder Voice = new Recorder();
+        public readonly string Log = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "creature-hunt-test-guards.txt");
+
+        /// <summary>The area that was approved last.</summary>
+        public RoomModel Area;
         public FakeRoom Room => room.GetComponent<FakeRoom>();
         public HuntGame Game => Director.Game;
 
@@ -53,6 +76,9 @@ namespace CreatureHunt.Tests
         {
             HuntDirector.Clock = () => now;
             HuntDirector.Step = () => (float)Seconds;
+            HuntDirector.MakeVoice = _ => Voice;
+            System.IO.File.Delete(Log);
+            HuntDirector.LogPath = Log;
             Room.Eye = eye.GetComponent<Camera>();
             Director = hunt.AddComponent<HuntDirector>();
             var fields = new SerializedObject(Director);
@@ -90,6 +116,16 @@ namespace CreatureHunt.Tests
                 Frame();
         }
 
+        public void Lift(float toHeight)
+        {
+            while (Mathf.Abs(eye.transform.position.y - toHeight) > 0.001f)
+            {
+                Vector3 at = eye.transform.position;
+                eye.transform.position = new Vector3(at.x, Mathf.MoveTowards(at.y, toHeight, 0.05f), at.z);
+                Frame();
+            }
+        }
+
         public void StandAt(Vec3 place) => eye.transform.position = RoomSpace.ToUnity(place);
 
         public void WalkTo(Vec3 to)
@@ -120,6 +156,7 @@ namespace CreatureHunt.Tests
             Assert.AreEqual(GamePhase.Approving, Game.Phase);
             for (int i = 0; i < 100 && !Game.IsAreaReady; i++)
                 Frame();
+            Area = Game.Proposed;
             Game.Solve();
             Game.HoldApprove(true);
             Wait(2.2);
@@ -149,6 +186,9 @@ namespace CreatureHunt.Tests
             Call(Director, "OnDestroy");
             HuntDirector.Clock = clock;
             HuntDirector.Step = step;
+            HuntDirector.MakeVoice = makeVoice;
+            HuntDirector.LogPath = logPath;
+            System.IO.File.Delete(Log);
             foreach (GameObject thing in new[] { canvas, hunt, room, eye })
                 UnityEngine.Object.DestroyImmediate(thing);
             UnityEngine.Object.DestroyImmediate(material);
@@ -228,16 +268,120 @@ namespace CreatureHunt.Tests
             Assert.IsTrue(AllShown);
         }
 
+        bool Heard(VoiceLine line) => hunt.Voice.Said.Contains(VoiceLines.Text(line));
+
         [Test]
-        public void The_words_about_the_area_are_there_as_soon_as_it_is_asked_about()
+        public void A_creature_that_cannot_be_reached_straight_is_answered_without_an_invitation()
+        {
+            hunt.Game.SetSize(RoundSize.Long);
+            hunt.Hunt();
+            // Nothing but the touch may speak: the arrow and the ring have lines of their own.
+            bool TouchFrom(bool isStraight)
+            {
+                foreach (Vec3 step in hunt.Room.Room.Walk)
+                {
+                    hunt.WalkTo(step);
+                    HiddenCreature creature = hunt.Game.Round.Creatures.FirstOrDefault(c => !c.IsFound
+                        && Flat.Distance(step, c.Pose.Position) > CatchRules.TapMeters + 0.1f && hunt.Area.Ways.IsStraightSafe(step, c.Pose.Position) == isStraight);
+                    if (creature == null)
+                        continue;
+                    hunt.Wait(10);
+                    hunt.Voice.Said.Clear();
+                    hunt.Game.Tap(creature.Id);
+                    hunt.Frame();
+                    Assert.IsFalse(creature.IsFound);
+                    return true;
+                }
+                return false;
+            }
+            Assert.IsTrue(TouchFrom(isStraight: true), "no such place");
+            Assert.IsTrue(Heard(VoiceLine.ComeCloser));
+            Assert.IsTrue(TouchFrom(isStraight: false), "no such place");
+            hunt.Wait(1);
+            foreach (string said in hunt.Voice.Said)
+                StringAssert.DoesNotContain("closer", said);
+        }
+
+        [Test]
+        public void A_grown_up_is_called_aloud_before_every_scan()
+        {
+            hunt.Frame();
+            hunt.Game.AskToScan();
+            hunt.Frame();
+            Assert.AreEqual(VoiceLines.Text(VoiceLine.CallGrownUp), hunt.Voice.Said.Last());
+            // Also when a hunt ends soon after, and in place of what was being said.
+            hunt.Hunt();
+            hunt.Voice.Said.Clear();
+            hunt.Room.RoomNumber++;
+            hunt.Frame();
+            hunt.Frame();
+            Assert.AreEqual(VoiceLines.Text(VoiceLine.CallGrownUp), hunt.Voice.Said.Last());
+        }
+
+        [Test]
+        public void Off_the_floor_the_warning_is_heard_each_time_and_to_its_end()
         {
             hunt.Hunt();
-            hunt.Director.Screens.ApprovalWords = "of another room";
+            string warning = VoiceLines.Text(VoiceLine.GetGrownUp);
+            for (int time = 1; time <= 2; time++)
+            {
+                hunt.Lift(2.3f);
+                hunt.Wait(1.1);
+                Assert.AreEqual(warning, hunt.Voice.Said.Last());
+                hunt.Lift(1.4f);
+                Assert.AreEqual(GamePhase.Hunting, hunt.Game.Phase);
+                Assert.IsTrue(hunt.Voice.IsSpeaking);
+                Assert.AreEqual(warning, hunt.Voice.Said.Last(), "cut short");
+                hunt.Wait(3);
+            }
+            Assert.AreEqual(2, hunt.Voice.Said.Count(said => said == warning));
+        }
+
+        [Test]
+        public void Held_low_the_child_hears_what_to_do_and_no_invitation()
+        {
+            hunt.Hunt();
+            Assert.AreEqual(VoiceLines.Text(VoiceLine.HuntStart), hunt.Voice.Said.Last());
+            Assert.IsTrue(hunt.Voice.IsSpeaking);
+            hunt.Lift(0.2f);
+            Assert.IsFalse(hunt.Voice.IsSpeaking, "go find them, while there is nothing to find");
+            hunt.Voice.Said.Clear();
+            hunt.Wait(5);
+            CollectionAssert.AreEqual(new[] { VoiceLines.Text(VoiceLine.HoldUp) }, hunt.Voice.Said);
+            hunt.Lift(-0.3f);
+            Assert.AreEqual(VoiceLines.Text(VoiceLine.GetGrownUp), hunt.Voice.Said.Last());
+        }
+
+        [Test]
+        public void The_area_is_drawn_green_and_yellow_when_it_is_ready_and_only_where_it_belongs()
+        {
             hunt.Scan();
             hunt.Game.FinishScan();
+            int frames = 0;
+            for (hunt.Frame(); !hunt.Game.IsAreaReady; hunt.Frame(), frames++)
+                Assert.IsNull(hunt.Director.Area, "only a part of it is known");
+            Assert.Greater(frames, 0);
+            Assert.IsTrue(hunt.Director.Area.gameObject.activeSelf);
+            Color32[] colors = hunt.Director.Area.GetComponent<MeshFilter>().sharedMesh.colors32;
+            foreach (Color32 color in new[] { AreaView.Green, AreaView.Yellow })
+                Assert.IsTrue(colors.Any(c => c.r == color.r && c.g == color.g && c.b == color.b), color.ToString());
+
+            hunt.Room.IsTracking = false;
             hunt.Frame();
-            Assert.IsFalse(hunt.Game.IsAreaReady, "the green and the yellow take a moment");
-            Assert.AreEqual(ApprovalWords.For(hunt.Game.Proposed, hunt.Game.Look.Position), hunt.Director.Screens.ApprovalWords);
+            Assert.IsFalse(hunt.Director.Area.gameObject.activeSelf, "it would lie somewhere else in the real room");
+            hunt.Room.IsTracking = true;
+            hunt.Frame();
+            Assert.IsTrue(hunt.Director.Area.gameObject.activeSelf);
+        }
+
+        [Test]
+        public void What_ended_a_hunt_is_in_the_log_and_on_the_iPad()
+        {
+            hunt.Hunt();
+            UnityEngine.TestTools.LogAssert.Expect(LogType.Log, new System.Text.RegularExpressions.Regex(@"^GUARD Ended in Hunting: anchor moved by 0\.30 m"));
+            hunt.Room.WatchedPlaces = hunt.Room.Watched.Select(p => new Vec3(p.X + 0.3f, p.Y, p.Z)).ToList();
+            hunt.Frame();
+            StringAssert.Contains("Ended in Hunting: anchor moved by 0.30 m", new GuardLog(hunt.Log).Read());
         }
 
         [Test]

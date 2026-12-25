@@ -141,11 +141,13 @@ namespace CreatureHunt.Core
         }
 
         /// <summary>True for open floor near the walk and away from every drop, where a child may be led along.</summary>
-        internal bool CanStep(Vec3 p)
+        internal bool CanStep(Vec3 p) => !room.Raised.Any(surface => surface.Covers(p)) && IsOverFloor(p);
+
+        /// <summary>True over floor that was seen, near the walk and away from every drop, also where furniture stands on it.</summary>
+        internal bool IsOverFloor(Vec3 p)
         {
             Continue(int.MaxValue);
-            return room.Safe.Contains(p) && room.Floors.Any(floor => floor.Covers(p)) && !room.Raised.Any(surface => surface.Covers(p))
-                && IsAwayFromDrops(p);
+            return room.Safe.Contains(p) && room.Floors.Any(floor => floor.Covers(p)) && IsAwayFromDrops(p);
         }
 
         /// <summary>

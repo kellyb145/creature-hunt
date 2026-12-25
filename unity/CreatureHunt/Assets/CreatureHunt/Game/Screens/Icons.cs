@@ -8,7 +8,7 @@ namespace CreatureHunt.Game
 {
     public enum Icon
     {
-        Play, Check, House, Gear, Paw, Walk1, Walk2, Tablet, Again, NoCamera, Easy, Medium, Hard, Short, Normal, Long, GrownUp,
+        Play, Check, House, Gear, Paw, Walk1, Walk2, Tablet, Again, NoCamera, Easy, Medium, Hard, Short, Normal, Long, GrownUp, HoldUp,
     }
 
     /// <summary>Every picture on the screens, drawn in code when the game starts: what is on the buttons, and the round plates they are.</summary>
@@ -65,6 +65,7 @@ namespace CreatureHunt.Game
                 Add(Icon.Again, 1.2f, Small, DrawAgain);
                 Add(Icon.NoCamera, 1.2f, Small, DrawNoCamera);
                 Add(Icon.GrownUp, 1.2f, Large, DrawGrownUp);
+                Add(Icon.HoldUp, 1.2f, Large, DrawHoldUp);
                 Add(Icon.Short, 1.2f, Small, shape => AddPaws(shape, 2));
                 Add(Icon.Normal, 1.2f, Small, shape => AddPaws(shape, 3));
                 Add(Icon.Long, 1.2f, Small, shape => AddPaws(shape, 4));
@@ -295,6 +296,29 @@ namespace CreatureHunt.Game
                 AddDisc(shape, new Vector2(side * 0.17f, 0.02f), 0.13f, 0.12f, 0.17f, White);
                 AddDisc(shape, new Vector2(side * 0.17f + 0.04f, 0.02f), 0.065f, 0.17f, 0.2f, Black);
             }
+        }
+
+        // The iPad between two hands that lift it, looking up, and an arrow.
+        static void DrawHoldUp(SoftMesh shape)
+        {
+            const float middle = -0.17f;
+            Vector2 At(float x, float y) => new Vector2(x, middle + y);
+            foreach (int side in new[] { -1, 1 })
+            {
+                AddLine(shape, 0.075f, Pink, At(side * 0.44f, -0.36f), At(side * 0.44f, -0.14f));
+                AddDisc(shape, At(side * 0.41f, -0.04f), 0.1f, 0, 0.16f, Skin);
+            }
+            AddRect(shape, At(0, 0), new Vector2(0.78f, 0.56f), 0.09f, 0, 0.1f, Black);
+            AddRect(shape, At(0, 0), new Vector2(0.66f, 0.44f), 0.05f, 0.05f, 0.12f, new Color32(130, 205, 245, 255));
+            foreach (int side in new[] { -1, 1 })
+            {
+                AddDisc(shape, At(side * 0.14f, 0.05f), 0.1f, 0.12f, 0.17f, White);
+                AddDisc(shape, At(side * 0.14f, 0.085f), 0.05f, 0.17f, 0.2f, Black);
+                // The thumbs, over the edge.
+                AddDisc(shape, At(side * 0.35f, -0.03f), 0.05f, 0.12f, 0.2f, Skin);
+            }
+            shape.AddSlab(SoftMesh.Rounded(new[] { new Vector2(-0.2f, 0.32f), new Vector2(0, 0.56f), new Vector2(0.2f, 0.32f) }, 0.05f), 0, 0.12f, 0.2f, Green);
+            AddRect(shape, new Vector2(0, 0.26f), new Vector2(0.14f, 0.2f), 0.03f, 0, 0.12f, Green);
         }
 
         static void DrawAgain(SoftMesh shape)

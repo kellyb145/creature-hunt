@@ -540,15 +540,34 @@ namespace CreatureHunt.Tests
         }
 
         [Test]
-        public void The_grown_up_is_told_what_to_block_off_and_which_floor_was_chosen()
+        public void The_grown_up_is_told_in_few_words_what_the_colors_mean_and_what_only_a_person_can_see()
+        {
+            string words = ApprovalWords.Text;
+            foreach (string word in new[] { "GROWN-UP", "hide on green", "led over yellow", "Block off stairs, stoves, fireplaces and gates", "can't see heat",
+                "miss stairs and glass", "Green or yellow on a bed or table? Scan again.", "Green or yellow by a drop or something hot? Block it off, or scan again and stay 2 big steps away", "Solve the sum, then hold the button" })
+                StringAssert.Contains(word, words);
+            string[] all = words.Split(new[] { ' ', '\n', '\u2022' }, StringSplitOptions.RemoveEmptyEntries);
+            Assert.LessOrEqual(all.Length, 70, "it is read by somebody with a child beside them");
+            foreach (string sentence in words.Split('.', '?', ':', '\n'))
+                Assert.LessOrEqual(sentence.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries).Length, 16, sentence);
+        }
+
+        [Test]
+        public void Nothing_is_approved_before_the_area_is_drawn()
         {
             var play = new Play(PracticeRooms.LivingRoom());
             play.Scan();
             play.Game.FinishScan();
-            string words = ApprovalWords.For(play.Game.Proposed, play.Game.Look.Position);
-
-            foreach (string word in new[] { "GROWN-UP", "Block off", "stairs", "stoves", "fireplaces", "gates", "Scan again", "4.6 feet below the iPad", "green", "yellow" })
-                StringAssert.Contains(word, words);
+            play.Game.Solve();
+            play.Game.HoldApprove(true);
+            int frames = 0;
+            for (; !play.Game.IsAreaReady; frames++)
+            {
+                Assert.AreEqual(0, play.Game.Approved, "held while there was nothing to look at");
+                play.Wait(0.01);
+            }
+            Assert.Greater(frames, 1, "it is there at once, so this shows nothing");
+            Assert.Less(play.Game.Approved, 0.1f);
         }
 
         [Test]

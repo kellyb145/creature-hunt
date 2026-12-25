@@ -31,8 +31,8 @@ namespace CreatureHunt.Game
         // House and level button stay this part of the width away from the sides.
         const float FromSide = 0.1f;
         const float TopButton = 0.125f;
-        const float ApprovalWidth = 0.6f;
-        const float KeyHigh = 0.075f;
+        const float ApprovalWidth = 0.68f;
+        const float KeyHigh = 0.065f;
 
         public static bool IsForChildren(Piece piece) => piece <= Piece.Long || piece == Piece.Check || piece == Piece.Restart || piece == Piece.House || piece == Piece.Level;
 
@@ -81,9 +81,7 @@ namespace CreatureHunt.Game
                 case HuntScreen.CallGrownUp:
                     Add(Piece.Backdrop, width / 2, 0.5f, width, 1);
                     Add(Piece.House, side, top, TopButton, TopButton);
-                    Add(Piece.Call, width / 2, 0.67f, 0.52f, 0.52f);
-                    Add(Piece.CallWords, width / 2, 0.36f, 0.9f, 0.08f);
-                    Add(Piece.BeginScan, width / 2, 0.17f, 0.26f, 0.26f);
+                    AddCall(Add, width);
                     break;
                 case HuntScreen.Approve:
                     Add(Piece.House, side, top, TopButton, TopButton);
@@ -126,14 +124,28 @@ namespace CreatureHunt.Game
         // key, so that a finger still tapping on the keys does not come down on it.
         static void AddApproval(Action<Piece, float, float, float, float> add, float width)
         {
-            const float panel = ApprovalWidth, inside = 0.55f, hold = 0.5f;
+            const float panel = ApprovalWidth, inside = 0.64f, hold = 0.47f;
             float x = width - Margin - panel / 2;
             add(Piece.Panel, x, 0.5f, panel, 1 - 2 * Margin);
-            add(Piece.Words, x, 0.755f, inside, 0.41f);
-            add(Piece.Question, x, 0.51f, inside, 0.06f);
-            AddKeys(add, x, 0.47f, inside);
+            add(Piece.Words, x, 0.6825f, inside, 0.56f);
+            add(Piece.Question, x, 0.37f, inside, 0.06f);
+            AddKeys(add, x, 0.335f, inside);
             add(Piece.Approve, FromSide * width + hold / 2, 0.13f, hold, 0.17f);
-            add(Piece.ScanAgain, x, 0.0825f, inside, KeyHigh);
+            // The other choice is right above it, and leaves the panel to the words, which have to be easy to read.
+            add(Piece.ScanAgain, FromSide * width + hold / 2, 0.27f, hold, KeyHigh);
+        }
+
+        // On the left the picture for the child and, once the sum is solved, the button to hold. On the right the sum.
+        static void AddCall(Action<Piece, float, float, float, float> add, float width)
+        {
+            const float panel = 0.6f, inside = 0.54f;
+            float x = width - Margin - panel / 2, left = (width - Margin - panel) / 2;
+            add(Piece.Call, left, 0.61f, 0.44f, 0.44f);
+            add(Piece.CallWords, left, 0.32f, 0.6f, 0.12f);
+            add(Piece.BeginScan, left, 0.135f, 0.22f, 0.22f);
+            add(Piece.Panel, x, 0.5f, panel, 0.48f);
+            add(Piece.Question, x, 0.68f, inside, 0.07f);
+            AddKeys(add, x, 0.62f, inside);
         }
 
         // Four rows as on a phone, down from the top.

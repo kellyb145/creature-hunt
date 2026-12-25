@@ -28,6 +28,7 @@ namespace CreatureHunt.Game
         const float SecondsForLevels = 6;
         const float StepsPerSecond = 2.5f;
         const float NoticeInside = 0.62f;
+        const float SecondsToLift = 1.6f;
         static readonly Piece[] HeldPieces = { Piece.House, Piece.Gear, Piece.BeginScan };
         static readonly Color SlateColor = new Color32(70, 84, 102, 255), PanelColor = new Color32(28, 32, 39, 250),
             Dim = new Color32(46, 52, 61, 255), Held = new Color32(40, 140, 70, 255), Calm = new Color32(36, 104, 56, 255),
@@ -59,9 +60,6 @@ namespace CreatureHunt.Game
         public event Action<bool> ApproveHeld;
 
         public HuntScreen Screen { get; private set; }
-
-        /// <summary>What the grown-up reads before approving.</summary>
-        public string ApprovalWords { get; set; } = "";
 
         public static HuntScreens Make(Canvas canvas, Icons icons, string buildSha)
         {
@@ -112,7 +110,7 @@ namespace CreatureHunt.Game
 
             MakePlated(Piece.Call, Icons.Orange, true, Icon.GrownUp, NoticeInside);
             MakeWords(Piece.CallWords, TextAnchor.MiddleCenter);
-            widgets[Piece.CallWords].Words.text = "Grown-up: hold the green button for 2 seconds to look at the room.";
+            widgets[Piece.CallWords].Words.text = "Grown-up: solve the sum,\nthen hold the green button for 2 seconds.";
             MakeHeld(Piece.BeginScan, Icons.Green, Icon.Tablet, 0.62f, SecondsToBegin);
 
             MakePlated(Piece.Walker, Icons.Sky, true, Icon.Walk1, 0.72f);
@@ -121,6 +119,7 @@ namespace CreatureHunt.Game
                 MakePlated(Piece.Slot1 + i, Icons.Dark, true, Icon.Paw, 0.6f);
 
             MakeWords(Piece.Words, TextAnchor.UpperLeft);
+            widgets[Piece.Words].Words.text = ApprovalWords.Text;
             MakeWords(Piece.Question, TextAnchor.MiddleLeft);
             MakeWords(Piece.Build, TextAnchor.MiddleCenter);
             for (Piece key = Piece.Key1; key <= Piece.Enter; key++)
@@ -161,6 +160,11 @@ namespace CreatureHunt.Game
                     break;
                 case HuntScreen.Scan:
                     ShowScan(game);
+                    break;
+                case HuntScreen.CallGrownUp:
+                    // A child alone sees no button that would start anything.
+                    ShowKeys(game, game.IsSumRight ? "Right! Now hold the green button." : null);
+                    widgets[Piece.BeginScan].Place.gameObject.SetActive(game.IsSumRight);
                     break;
                 case HuntScreen.Approve:
                     ShowApproval(game);
@@ -225,11 +229,11 @@ namespace CreatureHunt.Game
             }
         }
 
-        static void SetSize(Text words, Piece piece, float unit)
+        internal static void SetSize(Text words, Piece piece, float unit)
         {
             words.resizeTextForBestFit = true;
             words.resizeTextMinSize = Mathf.RoundToInt(unit * 0.012f);
-            words.resizeTextMaxSize = Mathf.RoundToInt(unit * (piece == Piece.Words ? 0.033f : piece == Piece.Question ? 0.036f : 0.032f));
+            words.resizeTextMaxSize = Mathf.RoundToInt(unit * (piece == Piece.Words ? 0.04f : piece == Piece.Question ? 0.036f : 0.032f));
         }
 
         void ShowLevels(HuntGame game)
@@ -264,7 +268,7 @@ namespace CreatureHunt.Game
 
         Sprite Walking() => icons[(int)(time * StepsPerSecond) % 2 == 0 ? Icon.Walk1 : Icon.Walk2];
 
-        // One big picture: an iPad that looks around, somebody who walks on, a grown-up who is needed, or a camera that is off.
+        // One big picture: an iPad that looks around or goes up, somebody who walks on, a grown-up who is needed, or a camera that is off.
         // For those last two there are words too, as a grown-up has to do something.
         void ShowNotice(Notice notice)
         {
@@ -286,13 +290,16 @@ namespace CreatureHunt.Game
             widget.Picture.sprite = notice switch
             {
                 Notice.LookAround => icons[Icon.Tablet],
+                Notice.HoldUp => icons[Icon.HoldUp],
                 Notice.GetGrownUp => icons[Icon.GrownUp],
                 Notice.CameraOff => icons[Icon.NoCamera],
                 _ => Walking(),
             };
             float swing = notice == Notice.LookAround ? Mathf.Sin(time * 2.2f) : 0;
             RectTransform picture = widget.Picture.rectTransform;
-            picture.anchoredPosition = new Vector2(swing * 0.075f * widget.Place.sizeDelta.x, 0);
+            // Up and up again, never down: from low to high, and then at once from low.
+            float lift = notice == Notice.HoldUp ? Mathf.SmoothStep(-1, 1, Mathf.Repeat(time / SecondsToLift, 1) * 1.4f) : 0;
+            picture.anchoredPosition = new Vector2(swing * 0.075f, lift * 0.06f) * widget.Place.sizeDelta;
             picture.localRotation = Quaternion.Euler(0, 0, swing * -10);
         }
 
@@ -311,7 +318,6 @@ namespace CreatureHunt.Game
 
         void ShowApproval(HuntGame game)
         {
-            widgets[Piece.Words].Words.text = ApprovalWords;
             bool isRight = game.IsSumRight;
             // Nobody can say that an area is safe which is not drawn yet, or not where it belongs.
             bool isSeen = game.Look.Tracking && game.IsAreaReady;

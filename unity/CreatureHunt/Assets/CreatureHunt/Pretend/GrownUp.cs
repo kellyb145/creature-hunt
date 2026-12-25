@@ -5,10 +5,17 @@ namespace CreatureHunt.Pretend
     /// <summary>What a grown-up does, for the robot and for tests.</summary>
     public static class GrownUp
     {
-        /// <summary>Asks for a scan and holds the button at once.</summary>
+        /// <summary>Asks for a scan, solves the sum and holds the button at once.</summary>
         public static void ScanNow(this HuntGame game)
         {
             game.AskToScan();
+            game.AgreeToScan();
+        }
+
+        /// <summary>Solves the sum and holds the button, when the game asks for a grown-up.</summary>
+        public static void AgreeToScan(this HuntGame game)
+        {
+            game.Solve();
             game.StartScan();
         }
 

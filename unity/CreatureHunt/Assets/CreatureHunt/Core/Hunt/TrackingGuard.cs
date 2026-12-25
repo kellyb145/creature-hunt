@@ -17,6 +17,9 @@ namespace CreatureHunt.Core
         bool expectsNewRoom;
         bool mustRescan;
 
+        /// <summary>How long the iPad has not known its place.</summary>
+        public double LostSeconds { get; private set; }
+
         public GuardState Tick(double now, bool tracking, int roomNumber = 0)
         {
             if (roomNumber != this.roomNumber)
@@ -27,9 +30,9 @@ namespace CreatureHunt.Core
             }
             if (tracking || double.IsNaN(trackedAt))
                 trackedAt = now;
+            double lost = LostSeconds = now - trackedAt;
             if (mustRescan)
                 return GuardState.MustRescan;
-            double lost = now - trackedAt;
             return lost >= SecondsUntilLostLong ? GuardState.LostLong : lost >= SecondsUntilLost ? GuardState.Lost : GuardState.Fine;
         }
 

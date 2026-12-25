@@ -72,6 +72,10 @@ namespace CreatureHunt.Tests
                     Game.AskToScan();
                 if (piece == Piece.BeginScan)
                     Game.StartScan();
+                if (HuntLayout.DigitOf(piece) is int digit)
+                    Game.TypeDigit(digit);
+                if (piece == Piece.Enter)
+                    Game.EnterAnswer();
                 if (piece == Piece.Gear)
                     Game.OpenSettings();
                 if (piece == Piece.Back)
@@ -130,6 +134,14 @@ namespace CreatureHunt.Tests
                     Screens.Press(Piece.Level);
                 Wait(0.1);
                 Assert.AreEqual(screen, Screens.Screen);
+            }
+
+            /// <summary>On the keys that are shown.</summary>
+            public void TypeAnswer(int answer)
+            {
+                foreach (char digit in answer.ToString("00"))
+                    Screens.Press(digit == '0' ? Piece.Key0 : Piece.Key1 + (digit - '1'));
+                Screens.Press(Piece.Enter);
             }
 
             public Finger Down(Piece piece, int number = 0)
@@ -191,10 +203,7 @@ namespace CreatureHunt.Tests
             using var player = new Player(icons);
             player.To(HuntScreen.Approve);
             Assert.IsNotNull(player.Game.Proposed);
-            player.Screens.ApprovalWords = ApprovalWords.For(player.Game.Proposed, player.Game.Look.Position);
-            player.Wait(0.1);
-            foreach (string danger in new[] { "stairs", "stoves", "fireplaces", "gates", "green squares", "yellow", "blue line" })
-                StringAssert.Contains(danger, player.Words());
+            StringAssert.Contains(ApprovalWords.Text, player.Words());
             StringAssert.Contains(player.Game.Sum.Question, player.Words());
             CollectionAssert.DoesNotContain(player.Shown(), Piece.Approve, "not before the sum is right");
             CollectionAssert.Contains(player.Shown(), Piece.House, "a way out for a child who got here alone");
@@ -289,8 +298,21 @@ namespace CreatureHunt.Tests
         {
             using var player = new Player(icons);
             player.To(HuntScreen.CallGrownUp);
-            CollectionAssert.AreEquivalent(new[] { Piece.Backdrop, Piece.House, Piece.Call, Piece.CallWords, Piece.BeginScan }, player.Shown());
+            Piece[] around = { Piece.Backdrop, Piece.House, Piece.Call, Piece.CallWords, Piece.Panel, Piece.Question };
+            Piece[] keys = Enum.GetValues(typeof(Piece)).Cast<Piece>().Where(HuntLayout.IsKey).ToArray();
+            CollectionAssert.AreEquivalent(around.Concat(keys), player.Shown(), "nothing to hold before the sum");
+            StringAssert.Contains(player.Game.Sum.Question, player.Words());
             Quaternion before = player.Screens.Find(Piece.Call).rotation;
+            player.Down(Piece.BeginScan).Up();
+            player.TypeAnswer(11);
+            player.Wait(5);
+            StringAssert.Contains("Not right. Please wait 6 seconds", player.Words());
+            Assert.IsFalse(player.Screens.CanPress(Piece.Key1));
+            player.Wait(6);
+            player.TypeAnswer(player.Game.Sum.Answer);
+            player.Wait(0.1);
+            CollectionAssert.AreEquivalent(around.Append(Piece.BeginScan), player.Shown());
+            StringAssert.Contains("hold the green button", player.Words());
             Finger finger = player.Down(Piece.BeginScan);
             player.Wait(1.8);
             finger.Up();
@@ -314,6 +336,52 @@ namespace CreatureHunt.Tests
             }
             player.Wait(1);
             CollectionAssert.AreEquivalent(new[] { Piece.House, Piece.Notice, Piece.NoticeWords }, player.Shown());
+        }
+
+        [Test]
+        public void Held_low_a_friendly_picture_shows_what_to_do_without_words()
+        {
+            using var player = new Player(icons);
+            player.To(HuntScreen.Hunt);
+            while (player.Child.At.Y > 0.2f)
+            {
+                player.Child.At = new Vec3(player.Child.At.X, player.Child.At.Y - 0.05f, player.Child.At.Z);
+                player.Wait(Child.Frame);
+            }
+            player.Wait(1);
+            Assert.AreEqual(Notice.HoldUp, player.Game.Notice);
+            CollectionAssert.Contains(player.Shown(), Piece.Notice);
+            Assert.IsEmpty(player.Words(), "a child cannot read");
+            Image[] pictures = player.Screens.Find(Piece.Notice).GetComponentsInChildren<Image>();
+            Assert.AreSame(icons[Icon.HoldUp], pictures.Last().sprite);
+            // It goes up again and again, as the iPad should.
+            var heights = new List<float>();
+            for (int i = 0; i < 40; i++)
+            {
+                player.Wait(Child.Frame);
+                heights.Add(pictures.Last().rectTransform.anchoredPosition.y);
+            }
+            Assert.Greater(heights.Max() - heights.Min(), 0.05f * player.Screens.Find(Piece.Notice).sizeDelta.y);
+        }
+
+        // As a part of the screen's height. With the words and the panel of before it was 0.0259 and 0.0268.
+        const float ApprovalLetters = 0.0335f;
+
+        [Test]
+        public void The_words_before_an_approval_are_large_and_all_fit([Values(1080, 1180)] int width)
+        {
+            float height = width == 1080 ? 810 : 820;
+            using var player = new Player(icons);
+            Text words = player.Screens.Find(Piece.Words).GetComponentInChildren<Text>(true);
+            PixelRect place = HuntLayout.Compute(new PixelRect(0, 0, width, height), HuntScreen.Approve)[Piece.Words];
+            HuntScreens.SetSize(words, Piece.Words, height);
+            words.text = ApprovalWords.Text;
+            const float inside = 0.96f;
+            var maker = new TextGenerator();
+            Assert.IsTrue(maker.Populate(words.text, words.GetGenerationSettings(new Vector2(place.Width, place.Height) * inside)));
+            Assert.AreEqual(words.text.Length, maker.characterCountVisible);
+            Debug.Log($"Letters of the approval: {maker.fontSizeUsedForBestFit / height:0.0000} of the height at {width}");
+            Assert.GreaterOrEqual(maker.fontSizeUsedForBestFit, height * ApprovalLetters);
         }
 
         [Test]

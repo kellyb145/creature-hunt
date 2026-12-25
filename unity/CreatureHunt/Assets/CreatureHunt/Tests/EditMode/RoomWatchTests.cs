@@ -363,7 +363,7 @@ namespace CreatureHunt.Tests
             Assert.IsNull(kit.Game.Round);
             Assert.AreEqual(GamePhase.AskingGrownUp, kit.Game.Phase);
 
-            kit.Game.StartScan();
+            kit.Game.AgreeToScan();
             kit.ScanRoom();
             kit.Approve();
             Assert.LessOrEqual(kit.Resets, 4);
@@ -381,7 +381,7 @@ namespace CreatureHunt.Tests
             kit.Step();
             Assert.IsNull(kit.Game.Round);
 
-            kit.Game.StartScan();
+            kit.Game.AgreeToScan();
             kit.ScanRoom();
             kit.Approve();
         }
