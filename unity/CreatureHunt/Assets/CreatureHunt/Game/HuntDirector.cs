@@ -7,13 +7,12 @@ using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.Controls;
-using UnityEngine.UI;
 
 namespace CreatureHunt.Game
 {
     /// <summary>
     /// Joins HuntGame to the screen: passes in where the iPad is and what was touched, and shows what HuntGame holds.
-    /// It decides nothing about the hunt. The plain buttons are temporary.
+    /// It decides nothing about the hunt.
     /// </summary>
     public sealed class HuntDirector : MonoBehaviour
     {
@@ -27,6 +26,7 @@ namespace CreatureHunt.Game
         [SerializeField] Canvas canvas;
         [SerializeField] Material creatureMaterial;
         [SerializeField] CreatureModel[] creatureModels;
+        [SerializeField] string buildSha = "";
 
         readonly List<CreatureView> views = new List<CreatureView>();
         readonly List<RaycastResult> overButtons = new List<RaycastResult>();
@@ -34,7 +34,6 @@ namespace CreatureHunt.Game
         VoiceQueue voice;
         GameSounds sounds;
         double scanSafeAt = double.PositiveInfinity;
-        bool saidScanDone;
         CreatureFactory factory;
         Stage stage;
         ArrowView arrow;
@@ -43,17 +42,10 @@ namespace CreatureHunt.Game
         HuntRound shown;
         RoomModel areaShown;
         AreaView area;
+        ScanDots dots;
+        StageShow show;
+        Icons icons;
         bool isAway;
-        string caption = "";
-        string approvalWords = "";
-        Button main;
-        Button scanAgain;
-        Button level;
-        Button size;
-        Button approve;
-        readonly List<Button> answers = new List<Button>();
-        Text status;
-        Text words;
 
         public HuntGame Game { get; private set; }
         internal CreatureFactory Factory => factory;
@@ -62,19 +54,17 @@ namespace CreatureHunt.Game
         internal FootprintTrail Footprints => footprints;
         internal TargetRing Ring => ring;
 
-        public RectTransform MainButton => (RectTransform)main.transform;
-        public RectTransform LevelButton => (RectTransform)level.transform;
-        public RectTransform ApproveButton => (RectTransform)approve.transform;
-
-        /// <summary>The button with this answer to the grown-up's sum.</summary>
-        public RectTransform AnswerButton(int answer) => (RectTransform)answers[Game.Sum.Answers.ToList().IndexOf(answer)].transform;
+        internal StageShow Show => show;
+        public HuntScreens Screens { get; private set; }
 
         /// <summary>Starts from nothing, for a room that is not the one before.</summary>
         public void NewGame(int seed)
         {
             Game = new HuntGame(Species.InHunt, seed);
+            Choices.ApplyTo(Game);
             voice?.Silence();
-            caption = "";
+            if (Screens != null)
+                Screens.CloseExtras();
         }
 
         void Awake()
@@ -94,47 +84,62 @@ namespace CreatureHunt.Game
             footprints = new FootprintTrail(source.Space, creatureMaterial);
             ring = new TargetRing(source.Space, creatureMaterial);
 
-            main = AddButton("Main", 0, () => Core.MainButton.Press(Game));
-            scanAgain = AddButton("Scan again", 1, () => Game.StartScan());
-            level = AddButton("Level", 2, () =>
-            {
-                Game.SetLevel((Level)(((int)Game.Level + 1) % 3));
-                Tell(Game.Level switch { Level.Easy => VoiceLine.Easy, Level.Medium => VoiceLine.Medium, _ => VoiceLine.Hard }, Sound.Tap);
-            });
-            size = AddButton("Size", 3, () =>
-            {
-                Game.SetSize((RoundSize)(((int)Game.Size + 1) % 3));
-                Tell(Game.Size switch { RoundSize.Short => VoiceLine.Short, RoundSize.Normal => VoiceLine.Normal, _ => VoiceLine.Long }, Sound.Tap);
-            });
-            status = AddText(canvas.transform, "Status", TextAnchor.UpperLeft);
-            status.gameObject.AddComponent<Outline>().effectColor = Color.black;
-            Place(status.rectTransform, new Vector2(0.02f, 0.86f), new Vector2(0.98f, 0.98f));
-            AddApproval();
+            dots = new ScanDots(source.Space, creatureMaterial);
+            show = new StageShow(stage, factory, Environment.TickCount);
+            icons = new Icons(factory);
+            Screens = HuntScreens.Make(canvas, icons, buildSha);
+            Screens.Pressed += Press;
+            Screens.ApproveHeld += held => Game.HoldApprove(held);
         }
 
-        // The grown-up's words, answers and button, above the row of other buttons so that the finger that pressed Done is not on it.
-        void AddApproval()
+        void Press(Piece piece)
         {
-            approve = AddButton("Approve", 0, () => { });
-            Place((RectTransform)approve.transform, new Vector2(0.25f, 0.13f), new Vector2(0.75f, 0.23f));
-            approve.gameObject.AddComponent<HoldButton>().Changed += held => Game.HoldApprove(held);
-            for (int i = 0; i < GrownUpSum.AnswerCount; i++)
+            switch (piece)
             {
-                int place = i;
-                Button answer = AddButton("Answer " + (i + 1), 0, () =>
-                {
-                    if (Game.Sum != null)
-                        Game.AnswerSum(Game.Sum.Answers[place]);
-                });
-                Place((RectTransform)answer.transform, new Vector2(0.02f + i * 0.162f, 0.26f), new Vector2(0.17f + i * 0.162f, 0.36f));
-                answers.Add(answer);
+                case Piece.Play:
+                case Piece.Check:
+                    MainButton.Press(Game);
+                    break;
+                case Piece.Easy:
+                case Piece.Medium:
+                case Piece.Hard:
+                    Game.SetLevel((Level)(piece - Piece.Easy));
+                    Choices.Save(Game);
+                    Answer(Game.Level switch { Level.Easy => VoiceLine.Easy, Level.Medium => VoiceLine.Medium, _ => VoiceLine.Hard });
+                    break;
+                case Piece.Short:
+                case Piece.Normal:
+                case Piece.Long:
+                    Game.SetSize((RoundSize)(piece - Piece.Short));
+                    Choices.Save(Game);
+                    Answer(Game.Size switch { RoundSize.Short => VoiceLine.Short, RoundSize.Normal => VoiceLine.Normal, _ => VoiceLine.Long });
+                    break;
+                case Piece.House:
+                    Game.GoToStart();
+                    break;
+                case Piece.ScanAgain:
+                case Piece.NewRoom:
+                    Game.StartScan();
+                    break;
+                case Piece.TestScreen:
+                    AppScreens.OpenTest();
+                    break;
+                case Piece.Level:
+                case Piece.Gear:
+                case Piece.Back:
+                    sounds.Play(Sound.Tap);
+                    break;
+                default:
+                    if (piece >= Piece.Answer1 && piece <= Piece.Answer6 && Game.Sum != null)
+                        Game.AnswerSum(Game.Sum.Answers[piece - Piece.Answer1]);
+                    break;
             }
-            var panel = new GameObject("Approval words", typeof(RectTransform), typeof(Image));
-            panel.transform.SetParent(canvas.transform, false);
-            panel.GetComponent<Image>().color = new Color(0, 0, 0, 0.75f);
-            Place((RectTransform)panel.transform, new Vector2(0.02f, 0.66f), new Vector2(0.98f, 0.98f));
-            words = AddText(panel.transform, "Words", TextAnchor.MiddleLeft);
-            Place(words.rectTransform, new Vector2(0.02f, 0.03f), new Vector2(0.98f, 0.97f));
+        }
+
+        void Answer(VoiceLine line)
+        {
+            sounds.Play(Sound.Tap);
+            voice.Answer(line, Time.timeAsDouble);
         }
 
         // Not in Start: when the app opens in the test screen, this scene is closed again before its first frame.
@@ -145,7 +150,11 @@ namespace CreatureHunt.Game
                 voice.Add(VoiceLine.Welcome, "", Time.timeAsDouble);
         }
 
-        void Start() => StartCoroutine(WelcomeOnce());
+        void Start()
+        {
+            StartCoroutine(WelcomeOnce());
+            AppScreens.OpenLast();
+        }
 
         // The iPad's voice would go on in the next scene.
         void OnDisable() => voice?.Silence();
@@ -155,6 +164,9 @@ namespace CreatureHunt.Game
             arrow?.Dispose();
             footprints?.Dispose();
             ring?.Dispose();
+            dots?.Dispose();
+            show?.Dispose();
+            icons?.Dispose();
             factory?.Dispose();
         }
 
@@ -183,12 +195,28 @@ namespace CreatureHunt.Game
             ShowHints();
             ShowArea();
             foreach (Vector2 finger in NewTouches())
-                if (!IsOverButton(finger) && CreatureAt(finger) is int id)
-                    Game.Tap(id);
+                Touch(finger);
             PlayCues();
             TalkAboutScan();
             voice.Tick(Time.timeAsDouble);
-            ShowButtons();
+            Screens.Tick(Game, Time.deltaTime);
+            show.Tick(Game, Time.deltaTime);
+            stage.Show(show.IsShown || arrow.IsVisible, hidesRoom: show.IsShown);
+        }
+
+        void Touch(Vector2 finger)
+        {
+            if (IsOverButton(finger))
+                return;
+            if (show.IsShown)
+            {
+                if (show.Tap(finger))
+                    sounds.Play(Sound.Giggle);
+            }
+            else if (CreatureAt(finger) is int id)
+            {
+                Game.Tap(id);
+            }
         }
 
         void TalkAboutScan()
@@ -200,11 +228,6 @@ namespace CreatureHunt.Game
                 scanSafeAt = double.PositiveInfinity;
                 voice.Add(VoiceLine.ScanSafe, "", Time.timeAsDouble);
             }
-            if (Game.CanFinishScan && !saidScanDone)
-            {
-                saidScanDone = true;
-                Tell(VoiceLine.ScanDone, Sound.Found);
-            }
         }
 
         void BeginScan()
@@ -212,7 +235,6 @@ namespace CreatureHunt.Game
             source.StartFreshScan();
             source.SetScanning(true);
             scanSafeAt = Time.timeAsDouble + SecondsUntilScanSafe;
-            saidScanDone = false;
         }
 
         void PlayCues()
@@ -226,38 +248,32 @@ namespace CreatureHunt.Game
                     case CueKind.ScanStarted:
                         BeginScan();
                         Tell(VoiceLine.ScanFloor, Sound.Tap);
-                        caption = "Walk slowly and look at the floor, the walls and the furniture.";
                         break;
                     case CueKind.ScanRestarted:
                         BeginScan();
                         // What was being said is about a hunt or an area that is gone.
                         voice.Silence();
                         Tell(VoiceLine.Rescan, Sound.Tap);
-                        caption = "The iPad lost its place, so please scan the room again from the start.";
                         break;
                     case CueKind.ApprovalAsked:
                         source.SetScanning(false);
                         voice.Silence();
                         Tell(VoiceLine.CheckArea, Sound.Tap);
-                        caption = "";
                         break;
                     case CueKind.WentToStart:
                         source.SetScanning(false);
                         voice.Silence();
                         Tell(VoiceLine.Welcome, Sound.Tap);
-                        caption = "";
                         break;
                     case CueKind.HuntStarted:
                         source.SetScanning(false);
                         voice.Silence();
                         Tell(VoiceLine.HuntStart, Sound.Giggle);
-                        caption = VoiceLines.Text(VoiceLine.HuntStart);
                         break;
                     case CueKind.Found:
                         if (view != null)
                             view.PlayFound();
                         Tell(VoiceLine.Found, Sound.Found, species);
-                        caption = VoiceLines.Text(VoiceLine.Found, species);
                         break;
                     case CueKind.TrickAgain:
                         if (view != null)
@@ -268,7 +284,6 @@ namespace CreatureHunt.Game
                         if (view != null)
                             view.PlayTooFar();
                         Tell(VoiceLine.ComeCloser, Sound.Tap);
-                        caption = VoiceLines.Text(VoiceLine.ComeCloser);
                         break;
                     case CueKind.ArrowShown:
                         voice.Add(VoiceLine.FollowArrow, "", Time.timeAsDouble);
@@ -279,11 +294,11 @@ namespace CreatureHunt.Game
                     case CueKind.LookUp:
                         voice.Add(VoiceLine.LookUp, "", Time.timeAsDouble);
                         break;
-                    case CueKind.Party:
-                        foreach (CreatureView dancer in views)
-                            dancer.PlayDance();
+                    case CueKind.ScanGood:
+                        Tell(VoiceLine.ScanDone, Sound.Found);
+                        break;
+                    case CueKind.PartyDance:
                         Tell(VoiceLine.Party, Sound.Party);
-                        caption += " You found them all!";
                         break;
                 }
             }
@@ -311,7 +326,7 @@ namespace CreatureHunt.Game
             ring.Tick(target == null ? (Vector3?)null : target.transform.localPosition, Time.deltaTime);
             arrow.Tick(hints.ShowArrow && (target == null || !IsOnScreen(target.Bounds.center)), hints.ArrowDegrees, Time.deltaTime);
             footprints.Tick(Game.CurrentHints, Game.Look.Position, Time.deltaTime);
-            stage.Show(arrow.IsVisible, hidesRoom: false);
+            dots.Tick(Game);
         }
 
         bool IsOnScreen(Vector3 place)
@@ -335,6 +350,7 @@ namespace CreatureHunt.Game
                 view.Show(creature);
                 views.Add(view);
             }
+            show.Prepare(Game.FoundSpecies.Concat(shown.Creatures.Where(creature => !creature.IsFound).Select(creature => creature.Species)).ToList());
         }
 
         void ShowArea()
@@ -348,7 +364,7 @@ namespace CreatureHunt.Game
                 Destroy(area.gameObject);
             area = areaShown == null ? null : AreaView.Make(source.Space, creatureMaterial, areaShown);
             if (areaShown != null)
-                approvalWords = ApprovalWords.For(areaShown, Game.Look.Position);
+                Screens.ApprovalWords = ApprovalWords.For(areaShown, Game.Look.Position);
         }
 
         static IEnumerable<Vector2> NewTouches()
@@ -393,81 +409,6 @@ namespace CreatureHunt.Game
                     targets.Add(new ScreenTarget(creature.CreatureId, onScreen.x, onScreen.y, onScreen.z, isFound));
             }
             return touched ?? TapPicker.Pick(finger.x, finger.y, targets, FingerMiss * view.pixelHeight);
-        }
-
-        void ShowButtons()
-        {
-            SetButton(main, Game.Phase switch
-            {
-                GamePhase.Start => Game.CanPlayAgain ? "Play again" : "Scan the room",
-                GamePhase.Scanning => "Done scanning",
-                GamePhase.Party => Game.CanPlayAgain ? "Play again" : "Scan the room",
-                _ => "Stop",
-            }, Game.Phase != GamePhase.Scanning || Game.CanFinishScan);
-            SetButton(scanAgain, "Scan again", Game.Phase != GamePhase.Start || Game.CanPlayAgain);
-            SetButton(level, "Level: " + Game.Level, true);
-            SetButton(size, "Size: " + Game.Size, true);
-
-            bool isApproving = Game.Phase == GamePhase.Approving;
-            words.transform.parent.gameObject.SetActive(isApproving);
-            approve.gameObject.SetActive(isApproving && Game.IsSumRight);
-            for (int i = 0; i < answers.Count; i++)
-            {
-                answers[i].gameObject.SetActive(isApproving && !Game.IsSumRight);
-                SetButton(answers[i], Game.Sum == null ? "" : Game.Sum.Answers[i].ToString(), Game.CanAnswerSum);
-            }
-            if (isApproving)
-                words.text = approvalWords + (Game.IsSumRight ? "" : $"\nGrown-up: how much is {Game.Sum.Question}?"
-                    + (Game.CanAnswerSum || !source.IsTracking ? "" : " Please wait a moment."));
-            SetButton(approve, Game.Approved > 0 ? $"Keep holding... {Mathf.FloorToInt(Game.Approved * 100)}%"
-                : "This area is safe: hold for 2 seconds", source.IsTracking);
-
-            string found = Game.Total == 0 ? "" : $"Found {Game.Found} of {Game.Total}\n";
-            string doubt = !Game.IsFloorInDoubt ? "" : "I cannot tell which is the floor. Scan again, away from stairs, beds and tables.\n";
-            string lost = source.IsTracking ? "" : "The iPad has lost its place.\n";
-            // The grown-up's words are in the same place.
-            status.text = isApproving ? "" : lost + found + doubt + caption;
-        }
-
-        Button AddButton(string name, int column, Action onClick)
-        {
-            var holder = new GameObject(name, typeof(RectTransform), typeof(Image), typeof(Button));
-            holder.transform.SetParent(canvas.transform, false);
-            holder.GetComponent<Image>().color = new Color(0.15f, 0.45f, 0.8f, 0.95f);
-            Place((RectTransform)holder.transform, new Vector2(0.02f + column * 0.245f, 0.02f), new Vector2(0.245f + column * 0.245f, 0.10f));
-            Button button = holder.GetComponent<Button>();
-            // Otherwise the space bar and W, A, S and D would press and move between buttons.
-            button.navigation = new Navigation { mode = Navigation.Mode.None };
-            button.onClick.AddListener(() => onClick());
-            Text label = AddText(holder.transform, "Label", TextAnchor.MiddleCenter);
-            Place(label.rectTransform, Vector2.zero, Vector2.one);
-            return button;
-        }
-
-        static Text AddText(Transform parent, string name, TextAnchor alignment)
-        {
-            var holder = new GameObject(name, typeof(RectTransform), typeof(Text));
-            holder.transform.SetParent(parent, false);
-            Text text = holder.GetComponent<Text>();
-            text.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-            text.fontSize = Mathf.RoundToInt(Screen.height * 0.028f);
-            text.alignment = alignment;
-            text.color = Color.white;
-            text.raycastTarget = false;
-            return text;
-        }
-
-        static void SetButton(Button button, string label, bool enabled)
-        {
-            button.interactable = enabled;
-            button.GetComponentInChildren<Text>().text = label;
-        }
-
-        static void Place(RectTransform rect, Vector2 min, Vector2 max)
-        {
-            rect.anchorMin = min;
-            rect.anchorMax = max;
-            rect.offsetMin = rect.offsetMax = Vector2.zero;
         }
     }
 }

@@ -65,6 +65,20 @@ namespace CreatureHunt.Game
             waiting.Add(next);
         }
 
+        /// <summary>
+        /// Says what a button means at once, each time it is pressed, in place of what was being said. Only a line about safety is
+        /// said to its end first.
+        /// </summary>
+        public void Answer(VoiceLine line, double now)
+        {
+            waiting.RemoveAll(other => !VoiceLines.IsSafety(other.Line));
+            var next = new Waiting(line, VoiceLines.Text(line), now);
+            if (waiting.Count > 0 || IsSpeaking(now) && VoiceLines.IsSafety(current))
+                waiting.Add(next);
+            else
+                Say(next, now);
+        }
+
         public void Tick(double now)
         {
             waiting.RemoveAll(line => now - line.Since > LongestWait);

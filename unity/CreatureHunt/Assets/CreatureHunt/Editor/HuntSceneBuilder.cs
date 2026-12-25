@@ -33,21 +33,18 @@ namespace CreatureHunt.Editor
                 ("cameraManager", origin.Camera.GetComponent<ARCameraManager>()));
             BareSceneBuilder.Wire(director, ("roomSource", room), ("canvas", canvas), ("creatureMaterial", PretendSceneBuilder.SoftMaterial()));
             BareSceneBuilder.WireList(director, "creatureModels", CreatureImporter.LoadAll());
-            AddTestScreenDoor(canvas, director, buildSha);
+            SetBuild(director, buildSha);
 
             Directory.CreateDirectory(Path.GetDirectoryName(ScenePath)!);
             if (!EditorSceneManager.SaveScene(scene, ScenePath))
                 throw new IOException($"Unity could not save {ScenePath}.");
         }
 
-        internal static TestScreenDoor AddTestScreenDoor(Canvas canvas, HuntDirector director, string buildSha)
+        static void SetBuild(HuntDirector director, string buildSha)
         {
-            TestScreenDoor door = new GameObject("Test screen door", typeof(TestScreenDoor)).GetComponent<TestScreenDoor>();
-            BareSceneBuilder.Wire(door, ("canvas", canvas), ("director", director));
-            var serialized = new SerializedObject(door);
+            var serialized = new SerializedObject(director);
             serialized.FindProperty("buildSha").stringValue = buildSha;
             serialized.ApplyModifiedPropertiesWithoutUndo();
-            return door;
         }
     }
 }

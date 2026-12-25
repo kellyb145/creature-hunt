@@ -19,12 +19,12 @@ namespace CreatureHunt.Game
 
         public static CaptionVoice Make(Canvas canvas)
         {
-            // Above every button there is, and never in the way of a finger.
+            // Along the lower edge, where no button is, and never in the way of a finger.
             var strip = new GameObject("Spoken line", typeof(RectTransform), typeof(Image), typeof(CaptionVoice));
             strip.transform.SetParent(canvas.transform, false);
             strip.GetComponent<Image>().color = new Color(0, 0, 0, 0.6f);
             strip.GetComponent<Image>().raycastTarget = false;
-            Fill((RectTransform)strip.transform, new Vector2(0.02f, 0.38f), new Vector2(0.98f, 0.44f));
+            Fill((RectTransform)strip.transform, new Vector2(0.2f, 0), new Vector2(0.8f, 0.035f));
 
             var holder = new GameObject("Words", typeof(RectTransform), typeof(Text));
             holder.transform.SetParent(strip.transform, false);
@@ -32,7 +32,7 @@ namespace CreatureHunt.Game
             CaptionVoice voice = strip.GetComponent<CaptionVoice>();
             voice.words = holder.GetComponent<Text>();
             voice.words.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-            voice.words.fontSize = Mathf.RoundToInt(Screen.height * 0.028f);
+            voice.words.fontSize = Mathf.RoundToInt(Screen.height * 0.024f);
             voice.words.alignment = TextAnchor.MiddleCenter;
             voice.words.color = Color.yellow;
             voice.words.raycastTarget = false;

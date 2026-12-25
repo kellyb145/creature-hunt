@@ -88,9 +88,7 @@ namespace CreatureHunt.Tests
                 AssertAllSet(director, "roomSource", "canvas", "creatureMaterial");
                 var source = (ArRoomSource)new SerializedObject(director).FindProperty("roomSource").objectReferenceValue;
                 AssertAllSet(source, "session", "origin", "planes", "cameraManager");
-                TestScreenDoor door = Object.FindFirstObjectByType<TestScreenDoor>();
-                AssertAllSet(door, "canvas", "director");
-                Assert.AreEqual("abc1234", new SerializedObject(door).FindProperty("buildSha").stringValue);
+                Assert.AreEqual("abc1234", new SerializedObject(director).FindProperty("buildSha").stringValue);
 
                 Assert.IsFalse(Object.FindFirstObjectByType<ARSession>().matchFrameRateRequested, "the game sets its own speed");
                 ARPlaneManager planes = Object.FindFirstObjectByType<ARPlaneManager>();

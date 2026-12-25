@@ -58,9 +58,10 @@ namespace CreatureHunt.Game
 
         /// <summary>
         /// Adds a ball of 80 triangles that is one color at the bottom and another at the top. Bumps above 0 push its points in
-        /// and out, like leaves.
+        /// and out, like leaves. A simple one has 20 triangles, and one that is seen large has 320.
         /// </summary>
-        public void AddBall(Vector3 center, Vector3 radius, Color32 low, Color32 high, float bumps = 0, bool isSimple = false)
+        public void AddBall(Vector3 center, Vector3 radius, Color32 low, Color32 high, float bumps = 0, bool isSimple = false,
+            bool isLarge = false)
         {
             var points = new List<Vector3>();
             float g = (1 + Mathf.Sqrt(5)) / 2;
@@ -70,6 +71,8 @@ namespace CreatureHunt.Game
             int[] faces = { 0, 11, 5, 0, 5, 1, 0, 1, 7, 0, 7, 10, 0, 10, 11, 1, 5, 9, 5, 11, 4, 11, 10, 2, 10, 7, 6, 7, 1, 8,
                 3, 9, 4, 3, 4, 2, 3, 2, 6, 3, 6, 8, 3, 8, 9, 4, 9, 5, 2, 4, 11, 6, 2, 10, 8, 6, 7, 9, 8, 1 };
             if (!isSimple)
+                faces = Finer(points, faces);
+            if (isLarge)
                 faces = Finer(points, faces);
 
             int start = vertices.Count;

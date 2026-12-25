@@ -1,8 +1,8 @@
 namespace CreatureHunt.Core
 {
     /// <summary>
-    /// The one button that means something else in each phase. A second press right after a change was meant for the button
-    /// as it was before, such as Stop pressed twice, so it does nothing.
+    /// The one big button: play, done scanning, or play again. A second press right after a change was meant for the button as
+    /// it was before, so it does nothing. It never ends a hunt.
     /// </summary>
     public static class MainButton
     {
@@ -23,9 +23,6 @@ namespace CreatureHunt.Core
                     break;
                 case GamePhase.Scanning:
                     game.FinishScan();
-                    break;
-                default:
-                    game.GoToStart();
                     break;
             }
         }

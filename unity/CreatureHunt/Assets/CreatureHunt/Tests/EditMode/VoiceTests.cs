@@ -206,6 +206,32 @@ namespace CreatureHunt.Tests
             Assert.AreEqual(2, stuck.Said);
         }
 
+        [Test]
+        public void Each_level_and_size_button_says_its_name_when_tapped()
+        {
+            // At once and each time, also when tapped quickly one after the other.
+            VoiceLine[] names = { VoiceLine.Easy, VoiceLine.Medium, VoiceLine.Hard, VoiceLine.Medium, VoiceLine.Short, VoiceLine.Normal, VoiceLine.Long, VoiceLine.Long };
+            Add(0, VoiceLine.Welcome);
+            double now = 1;
+            foreach (VoiceLine name in names)
+            {
+                Run(now += 0.3);
+                queue.Answer(name, now);
+            }
+            CollectionAssert.AreEqual(Words(VoiceLine.Welcome).Concat(Words(names)), voice.Said);
+        }
+
+        [Test]
+        public void A_button_does_not_cut_a_line_about_safety_short()
+        {
+            Add(0, VoiceLine.LookUp);
+            Run(1);
+            queue.Answer(VoiceLine.Hard, 1);
+            Assert.AreEqual(1, voice.Said.Count);
+            Run(3.5);
+            CollectionAssert.AreEqual(Words(VoiceLine.LookUp, VoiceLine.Hard), voice.Said);
+        }
+
         sealed class StuckVoice : IVoice
         {
             public int Said;

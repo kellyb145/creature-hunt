@@ -89,8 +89,12 @@ namespace CreatureHunt.Tests
                 if (phase == GamePhase.Start)
                     Game.GoToStart();
                 if (phase == GamePhase.Party)
+                {
                     foreach (HiddenCreature creature in Game.Round.Creatures)
                         Find(creature);
+                    // Until the dance has begun.
+                    Stand(2);
+                }
                 Assert.AreEqual(phase, Game.Phase);
                 Cues();
             }
@@ -248,8 +252,9 @@ namespace CreatureHunt.Tests
             {
                 double angle = now * speed / 2.5;
                 game.Tick(now, new SeekerLook(new Vec3(2.5f * (float)Math.Cos(angle), 1.4f, 2.5f * (float)Math.Sin(angle)), Ahead, now % 10 < 10 - lost), floor);
-                while (game.TryTakeCue(out _))
-                    restarts++;
+                while (game.TryTakeCue(out Cue cue))
+                    if (cue.Kind == CueKind.ScanStarted || cue.Kind == CueKind.ScanRestarted)
+                        restarts++;
             }
 
             Assert.AreEqual(0, restarts);

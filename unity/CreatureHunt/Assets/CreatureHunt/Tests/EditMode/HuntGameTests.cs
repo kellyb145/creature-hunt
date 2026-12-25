@@ -135,7 +135,7 @@ namespace CreatureHunt.Tests
             play.Approve();
             Assert.AreEqual(GamePhase.Hunting, play.Game.Phase);
             Assert.AreEqual(4, play.Game.Round.Creatures.Count);
-            CollectionAssert.AreEqual(new[] { CueKind.ScanStarted, CueKind.ApprovalAsked, CueKind.HuntStarted }, play.Cues().Select(cue => cue.Kind));
+            CollectionAssert.AreEqual(new[] { CueKind.ScanStarted, CueKind.ScanGood, CueKind.ApprovalAsked, CueKind.HuntStarted }, play.Cues().Select(cue => cue.Kind));
         }
 
         [Test]
@@ -473,16 +473,18 @@ namespace CreatureHunt.Tests
         }
 
         [Test]
-        public void Stop_pressed_twice_does_not_start_another_round()
+        public void The_big_button_never_ends_a_hunt_and_starts_only_one_round()
         {
             Play play = Hunting();
+            HuntRound round = play.Game.Round;
             play.Wait(1);
             MainButton.Press(play.Game);
-            MainButton.Press(play.Game);
-            play.Wait(0.3);
-            MainButton.Press(play.Game);
-            Assert.AreEqual(GamePhase.Start, play.Game.Phase);
+            Assert.AreEqual(GamePhase.Hunting, play.Game.Phase);
+            Assert.AreSame(round, play.Game.Round);
 
+            play.Game.GoToStart();
+            MainButton.Press(play.Game);
+            Assert.AreEqual(GamePhase.Start, play.Game.Phase, "that press was not for this button");
             play.Wait(0.5);
             MainButton.Press(play.Game);
             Assert.AreEqual(GamePhase.Hunting, play.Game.Phase);

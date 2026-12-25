@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using CreatureHunt.Core;
 using CreatureHunt.Game;
 using UnityEngine;
 using UnityEngine.UI;
