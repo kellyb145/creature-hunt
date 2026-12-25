@@ -234,6 +234,27 @@ namespace CreatureHunt.Tests
         }
 
         [Test]
+        public void The_button_says_that_the_area_is_safe_only_when_the_area_can_be_seen()
+        {
+            using var player = new Player(icons);
+            player.To(HuntScreen.Scan);
+            player.Game.FinishScan();
+            player.Game.Solve();
+            player.Wait(Child.Frame);
+            Assert.IsFalse(player.Game.IsAreaReady);
+            StringAssert.Contains("Please wait", player.Words());
+            StringAssert.DoesNotContain("This area is safe", player.Words());
+            player.Wait(5);
+            Assert.IsTrue(player.Game.IsAreaReady);
+            StringAssert.Contains("This area is safe", player.Words());
+
+            player.Child.Tick(tracking: false);
+            player.Screens.Tick(player.Game, 0.05f);
+            StringAssert.Contains("Please wait", player.Words());
+            StringAssert.Contains("lost its place", player.Words());
+        }
+
+        [Test]
         public void Approving_follows_the_finger_rules_of_the_house()
         {
             using var player = new Player(icons);

@@ -39,7 +39,7 @@ namespace CreatureHunt.Game
         FootprintTrail footprints;
         TargetRing ring;
         HuntRound shown;
-        RoomModel areaShown;
+        RoomModel areaShown, wordsAbout;
         IReadOnlyList<Vec3> watched;
         AreaView area;
         ScanDots dots;
@@ -419,6 +419,9 @@ namespace CreatureHunt.Game
         {
             if (area != null)
                 area.gameObject.SetActive(Game.Look.Tracking);
+            if (Game.Proposed != wordsAbout && Game.Proposed != null)
+                Screens.ApprovalWords = ApprovalWords.For(Game.Proposed, Game.Look.Position);
+            wordsAbout = Game.Proposed;
             RoomModel proposed = Game.IsAreaReady ? Game.Proposed : null;
             if (areaShown == proposed)
                 return;
@@ -426,8 +429,6 @@ namespace CreatureHunt.Game
             if (area != null)
                 Clear.Away(area.gameObject);
             area = areaShown == null ? null : AreaView.Make(source.Space, creatureMaterial, areaShown);
-            if (areaShown != null)
-                Screens.ApprovalWords = ApprovalWords.For(areaShown, Game.Look.Position);
         }
 
         static IEnumerable<Vector2> NewTouches()

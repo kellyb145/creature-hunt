@@ -355,7 +355,7 @@ namespace CreatureHunt.Pretend
                 yield break;
             }
 
-            yield return Until(() => Game.Phase == GamePhase.Approving, name + ": nobody was asked to approve the area");
+            yield return Until(() => Game.IsAreaReady && Game.Phase == GamePhase.Approving, name + ": nobody was asked to approve the area");
             yield return Save(name + "-1b-approve");
             fromAbove = true;
             yield return Save(name + "-1c-approve-from-above");

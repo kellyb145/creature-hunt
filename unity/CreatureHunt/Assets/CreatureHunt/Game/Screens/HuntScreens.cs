@@ -313,13 +313,15 @@ namespace CreatureHunt.Game
         {
             widgets[Piece.Words].Words.text = ApprovalWords;
             bool isRight = game.IsSumRight;
-            ShowKeys(game, isRight ? "Look at the green and yellow floor once more." : !game.Look.Tracking ? "The iPad has lost its place." : null);
+            // Nobody can say that an area is safe which is not drawn yet, or not where it belongs.
+            bool isSeen = game.Look.Tracking && game.IsAreaReady;
+            ShowKeys(game, !game.Look.Tracking ? "The iPad has lost its place." : isRight ? "Look at the green and yellow floor once more." : null);
             Widget approve = widgets[Piece.Approve];
             approve.Place.gameObject.SetActive(isRight);
-            approve.Plate.color = game.Look.Tracking ? Calm : Dim;
+            approve.Plate.color = isSeen ? Calm : Dim;
             approve.Fill.gameObject.SetActive(game.Approved > 0);
             approve.Fill.rectTransform.anchorMax = new Vector2(Mathf.Max(0.05f, game.Approved), 1);
-            approve.Words.text = !game.Look.Tracking ? "Please wait" : game.Approved > 0 ? "Keep holding..." : "This area is safe:\nhold for 2 seconds";
+            approve.Words.text = !isSeen ? "Please wait" : game.Approved > 0 ? "Keep holding..." : "This area is safe:\nhold for 2 seconds";
         }
 
         void ShowSettings(HuntGame game)

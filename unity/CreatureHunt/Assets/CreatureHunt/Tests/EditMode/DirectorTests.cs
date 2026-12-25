@@ -102,7 +102,7 @@ namespace CreatureHunt.Tests
             }
         }
 
-        public void Hunt()
+        public void Scan()
         {
             eye.transform.rotation = Quaternion.Euler(-60, 0, 0);
             Frame();
@@ -111,6 +111,11 @@ namespace CreatureHunt.Tests
             foreach (Vec3 step in Room.Room.Walk)
                 WalkTo(step);
             Wait(1);
+        }
+
+        public void Hunt()
+        {
+            Scan();
             Game.FinishScan();
             Assert.AreEqual(GamePhase.Approving, Game.Phase);
             for (int i = 0; i < 100 && !Game.IsAreaReady; i++)
@@ -190,6 +195,8 @@ namespace CreatureHunt.Tests
             for (int i = 0; i < 3000 && !hunt.Director.Ring.IsVisible; i++)
                 hunt.Frame();
             Assert.IsTrue(hunt.Director.Ring.IsVisible, "no ring");
+            // Until it has its full size, so that it cannot be gone by chance.
+            hunt.Wait(1);
             Assert.IsTrue(AllShown, "no creatures");
 
             Vector3 usual = hunt.Room.Eye.transform.position;
@@ -219,6 +226,18 @@ namespace CreatureHunt.Tests
                 hunt.Frame();
             }
             Assert.IsTrue(AllShown);
+        }
+
+        [Test]
+        public void The_words_about_the_area_are_there_as_soon_as_it_is_asked_about()
+        {
+            hunt.Hunt();
+            hunt.Director.Screens.ApprovalWords = "of another room";
+            hunt.Scan();
+            hunt.Game.FinishScan();
+            hunt.Frame();
+            Assert.IsFalse(hunt.Game.IsAreaReady, "the green and the yellow take a moment");
+            Assert.AreEqual(ApprovalWords.For(hunt.Game.Proposed, hunt.Game.Look.Position), hunt.Director.Screens.ApprovalWords);
         }
 
         [Test]
