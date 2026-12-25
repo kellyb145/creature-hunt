@@ -21,7 +21,7 @@ r = ET.parse(sys.argv[1]).getroot()
 for c in r.iter("test-case"):
     if c.get("result") != "Passed":
         m = c.find("./failure/message")
-        print("FAILED", c.get("fullname"), "-", (m.text or "").strip()[:300] if m is not None else c.get("result"))
+        print("SKIPPED" if c.get("result") == "Skipped" else "FAILED", c.get("fullname"), "-", (m.text or "").strip()[:300] if m is not None else c.get("result"))
 print(f'{r.get("passed")} passed, {r.get("failed")} failed, {r.get("total")} total')
 PY
 exit "$code"
