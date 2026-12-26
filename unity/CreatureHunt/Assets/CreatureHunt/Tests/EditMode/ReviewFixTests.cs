@@ -138,7 +138,10 @@ namespace CreatureHunt.Tests
         [Test]
         public void The_camera_check_asks_ARKit_whether_permission_was_given()
         {
-            StringAssert.IsMatch(@"CameraCheck\.IsBlocked\([^;]*camera\.permissionGranted", Read("Ar/ArRestart.cs"));
+            string restart = Read("Ar/ArRestart.cs");
+            StringAssert.Contains("CameraCheck.IsBlocked(IsCameraAllowed(camera)", Method(restart, "IsCameraBlocked"));
+            StringAssert.Contains("camera.permissionGranted", Method(restart, "IsCameraAllowed"));
+            StringAssert.Contains("ArRestart.IsCameraAllowed(cameraManager)", Read("Ar/ArRoomSource.cs"));
             StringAssert.Contains("ArRestart.IsCameraBlocked(cameraManager)", Read("Ar/ArRoomTracker.cs"));
             StringAssert.Contains("ArRestart.IsCameraBlocked(cameraManager)", Read("Ar/ArRoomSource.cs"));
         }

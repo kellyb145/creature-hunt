@@ -42,6 +42,7 @@ namespace CreatureHunt.Ar
         public Transform Space => origin.TrackablesParent;
         public IReadOnlyList<RoomSurface> Surfaces => surfaces;
         public bool IsCameraBlocked => ArRestart.IsCameraBlocked(cameraManager);
+        public bool IsCameraAllowed => ArRestart.IsCameraAllowed(cameraManager);
 
         /// <summary>True once the iPad has named at least one surface.</summary>
         public bool HasLabels => surfaces.Any(surface => surface.Kind != SurfaceKind.Other);

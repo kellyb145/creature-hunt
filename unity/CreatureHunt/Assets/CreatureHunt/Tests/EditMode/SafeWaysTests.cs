@@ -295,6 +295,47 @@ namespace CreatureHunt.Tests
         }
 
         [Test]
+        public void The_way_back_never_goes_nearer_to_lower_ground_than_the_child_is()
+        {
+            // The floor goes on over it, as when the iPad draws a floor too large.
+            RoomModel room = RoomOf(Line(0, -1.5f, 1.5f), RoomModelTests.Flat("floor", SurfaceKind.Floor, 0, 0, 0, 5, 5),
+                RoomModelTests.Flat("cellar", SurfaceKind.Other, 1.4f, -0.5f, 0.3f, 0.3f, 0.3f));
+            Assert.AreEqual(1, room.Lower.Count);
+            var random = new Random(3);
+            Vec3 Anywhere() => new Vec3((float)(random.NextDouble() * 4 - 1.5), 0, (float)(random.NextDouble() * 4 - 2));
+            int seen = 0;
+            for (int i = 0; i < 20000; i++)
+            {
+                Vec3 from = Anywhere(), to = Anywhere();
+                if (!room.Ground.CanGoBack(from, to))
+                    continue;
+                seen++;
+                float keep = Math.Min(0.5f, Flat.DistanceTo(room.Lower[0], from)) - 0.03f;
+                for (float part = 0; part <= 1; part += 0.05f)
+                    Assert.GreaterOrEqual(Flat.DistanceTo(room.Lower[0], SafeWay.Between(from, to, part)), keep, $"{from} to {to}");
+            }
+            Assert.Greater(seen, 500);
+        }
+
+        [Test]
+        public void What_a_way_goes_over_is_never_taken_for_far_away()
+        {
+            var random = new Random(4);
+            float Near(float middle, float by) => middle + (float)(random.NextDouble() * 2 - 1) * by;
+            int over = 0;
+            for (int i = 0; i < 20000; i++)
+            {
+                Vec3 a = new Vec3(Near(0, 2), 0, Near(0, 2)), b = new Vec3(Near(a.X, 2), 0, Near(a.Z, 2));
+                RoomSurface[] things = { RoomModelTests.Flat("one", SurfaceKind.Other, Near(b.X, 0.5f), 0.4f, Near(b.Z, 0.5f), 0.2f, 0.6f),
+                    RoomModelTests.Flat("other", SurfaceKind.Other, Near(0, 3), 0.4f, Near(0, 3), 1, 0.1f) };
+                bool expected = things.Any(thing => Flat.GoesOver(a, b, thing.Outline));
+                Assert.AreEqual(expected, SafeGround.GoesOverAny(things, a, b), $"{a} to {b}");
+                over += expected ? 1 : 0;
+            }
+            Assert.Greater(over, 1000);
+        }
+
+        [Test]
         public void The_way_back_slides_along_an_open_edge_only_when_it_gets_no_nearer()
         {
             // The floor narrows: straight back to the safe ground would cut the corner where it ends.

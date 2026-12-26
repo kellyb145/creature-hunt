@@ -34,8 +34,13 @@ namespace CreatureHunt.Pretend
         double askedSince = double.NaN;
         int target;
         RoomModel asked;
+        bool wasScanning;
+        double knowsPlaceFrom = double.NegativeInfinity;
 
         public SeekerLook Look { get; private set; }
+
+        /// <summary>For so long after a scan began its iPad does not know where it is, as with ARKit.</summary>
+        public double SecondsToStart { get; set; } = 2;
 
         /// <summary>False while somebody else presses the buttons.</summary>
         public bool PressesButtons { get; set; }
@@ -66,6 +71,9 @@ namespace CreatureHunt.Pretend
         {
             float step = double.IsNaN(lastNow) ? 0f : (float)(now - lastNow) * Speed;
             lastNow = now;
+            if (game.Phase == GamePhase.Scanning && !wasScanning)
+                knowsPlaceFrom = now + SecondsToStart;
+            wasScanning = game.Phase == GamePhase.Scanning;
             switch (game.Phase)
             {
                 case GamePhase.Start:
@@ -101,6 +109,7 @@ namespace CreatureHunt.Pretend
                     Hunt(now, step);
                     break;
             }
+            Look = new SeekerLook(Look.Position, Look.Forward, now >= knowsPlaceFrom);
         }
 
         void Scan(double now, float step)

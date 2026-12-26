@@ -27,9 +27,19 @@ namespace CreatureHunt.Ar
         public static bool IsCameraBlocked(ARCameraManager camera)
         {
 #if UNITY_IOS && !UNITY_EDITOR
-            return CameraCheck.IsBlocked(camera != null && camera.permissionGranted, Time.realtimeSinceStartupAsDouble);
+            return CameraCheck.IsBlocked(IsCameraAllowed(camera), Time.realtimeSinceStartupAsDouble);
 #else
             return false;
+#endif
+        }
+
+        /// <summary>True once whoever holds the iPad has allowed the camera, now or an earlier time.</summary>
+        public static bool IsCameraAllowed(ARCameraManager camera)
+        {
+#if UNITY_IOS && !UNITY_EDITOR
+            return camera != null && camera.permissionGranted;
+#else
+            return true;
 #endif
         }
 

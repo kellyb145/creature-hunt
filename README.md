@@ -8,4 +8,6 @@ Early days: right now this project only tests whether the idea works.
 - `install-test/` is a tiny app that checks whether a home-built app can be installed on an iPad.
 - `.github/workflows/` builds the apps on GitHub's cloud Macs.
 
+The nine creatures were designed and modelled for this project. No outside models are used.
+
 Room scans stay on the iPads. Nothing about a player or a home belongs in this project.

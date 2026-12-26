@@ -382,6 +382,15 @@ namespace CreatureHunt.Pretend
             yield return Save(name + "2-more-room");
             robot = null;
 
+            Game.WasAway(1);
+            yield return WaitForScreen(HuntScreen.CallGrownUp);
+            yield return new WaitForSeconds(0.6f);
+            Check(Game.WhyScanAgain == ScanAgainReason.Interrupted, name + ": nobody is told why");
+            yield return Save(name + "2b-call-after-a-break");
+            Game.Solve();
+            yield return new WaitForSeconds(0.6f);
+            yield return Save(name + "2c-call-after-a-break-solved");
+
             // A bed in the middle of the room, and only a little of the real floor beside it.
             RoomSurface Level(string id, float y, float z, float depth) => new RoomSurface(id, SurfaceKind.Floor, new Vec3(0, y, z), new Vec3(0, 1, 0), new[]
                 { new Vec3(-1.5f, y, z - depth / 2), new Vec3(-1.5f, y, z + depth / 2), new Vec3(1.5f, y, z + depth / 2), new Vec3(1.5f, y, z - depth / 2) });
@@ -389,6 +398,8 @@ namespace CreatureHunt.Pretend
                 new[] { new Vec3(0, 1.85f, 0), new Vec3(0, 1.85f, 1.3f) });
             room.Open(doubt);
             director.NewGame(33);
+            // A game that never ran does not know the time yet.
+            yield return WaitForScreen(HuntScreen.Start);
             Game.ScanNow();
             robot = new RobotPlayer(Game, doubt, pressesButtons: false);
             yield return Until(() => Game.Notice == Notice.FloorInDoubt, name + ": the game is sure of the floor");

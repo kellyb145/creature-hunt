@@ -49,7 +49,7 @@ namespace CreatureHunt.Game
         Icons icons;
         SpeedLog speed;
         HuntRound speedOf;
-        bool isAway, wasAway;
+        bool isAway, wasAway, isGreeted;
         DateTime awaySince;
 
         /// <summary>The seconds the game goes by, and those since the frame before. Tests put something else here.</summary>
@@ -266,7 +266,15 @@ namespace CreatureHunt.Game
             voice.Answer(line, Now);
         }
 
-        void Start() => voice.Add(VoiceLine.Welcome, "", Now);
+        // Not before the camera may be used: iPadOS asks for that the first time, and the greeting would be cut off.
+        void Greet()
+        {
+            if (isGreeted || !source.IsCameraAllowed)
+                return;
+            isGreeted = true;
+            if (Game.Phase == GamePhase.Start)
+                voice.Add(VoiceLine.Welcome, "", Now);
+        }
 
         // The iPad's voice would go on in the next scene.
         void OnDisable() => voice?.Silence();
@@ -306,6 +314,7 @@ namespace CreatureHunt.Game
         void Update()
         {
             MeasureFrame();
+            Greet();
             // Before the tick too, so that a new scan never starts with the old room's surfaces.
             PlayCues();
             Game.IsCameraBlocked = source.IsCameraBlocked;
@@ -381,7 +390,12 @@ namespace CreatureHunt.Game
                         break;
                     case CueKind.GrownUpAsked:
                         source.SetScanning(false);
-                        Tell(VoiceLine.CallGrownUp, Sound.Tap);
+                        Tell(Game.WhyScanAgain switch
+                        {
+                            ScanAgainReason.LostPlace => VoiceLine.CallAfterLoss,
+                            ScanAgainReason.Interrupted => VoiceLine.CallAfterBreak,
+                            _ => VoiceLine.CallGrownUp,
+                        }, Sound.Tap);
                         break;
                     case CueKind.WrongHeight:
                         Tell(VoiceLine.GetGrownUp, Sound.Tap);
@@ -392,7 +406,8 @@ namespace CreatureHunt.Game
                     case CueKind.ApprovalAsked:
                         source.SetScanning(false);
                         voice.EndTalk(Now);
-                        Tell(VoiceLine.CheckArea, Sound.Tap);
+                        // Once the sum is right the keys are gone, and only the button is left to press.
+                        Tell(Game.IsSumRight ? VoiceLine.HoldArea : VoiceLine.CheckArea, Sound.Tap);
                         break;
                     case CueKind.WentToStart:
                         source.SetScanning(false);

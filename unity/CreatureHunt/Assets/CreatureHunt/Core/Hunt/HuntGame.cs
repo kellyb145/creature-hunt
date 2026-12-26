@@ -41,6 +41,9 @@ namespace CreatureHunt.Core
     /// <summary>A big picture in the middle of the screen about something that has to be done first.</summary>
     public enum Notice { None, LookAround, MoreRoom, FloorInDoubt, CameraOff, GetGrownUp, HoldUp }
 
+    /// <summary>Why a room that was scanned, or was being scanned, has to be scanned again without anybody asking for it.</summary>
+    public enum ScanAgainReason { None, LostPlace, Interrupted }
+
     public readonly struct Cue
     {
         public readonly CueKind Kind;
@@ -92,7 +95,8 @@ namespace CreatureHunt.Core
         const double LongestFrame = 0.25;
         const double TrickSeconds = 1.5;
 
-        // At the start of a scan the iPad always needs a moment to find its place.
+        // Every scan makes the iPad start a new map, and until that stands it does not know its place. Nobody has walked yet, so
+        // there is nothing to stand still for. Once the walk has begun a loss is told as at any other time.
         const double SecondsUntilLostInNewScan = 4;
         const double SecondsBetweenReminders = 10;
         const double SecondsUntilScanMore = 60, SecondsBetweenScanMore = 30;
@@ -166,6 +170,9 @@ namespace CreatureHunt.Core
         double cameraToldAt = double.NegativeInfinity;
         int rounds;
         int roomNumber;
+
+        // Set when a room is lost, until a grown-up scans again or somebody goes home.
+        ScanAgainReason lostBy;
 
         // Starting a scan makes the room new, so one change of its number is only the scan's own beginning.
         bool expectsNewRoom;
@@ -258,6 +265,9 @@ namespace CreatureHunt.Core
 
         /// <summary>Set to true while the camera may not be used, for example because it was turned off in Settings.</summary>
         public bool IsCameraBlocked { get; set; }
+
+        /// <summary>While a grown-up is asked for: what made the old scan worthless, or None when nothing did.</summary>
+        public ScanAgainReason WhyScanAgain => Phase == GamePhase.AskingGrownUp ? lostBy : ScanAgainReason.None;
 
         /// <summary>How full the picture of the scan is, from 0 to 1.</summary>
         public float ScanFill { get; private set; }
@@ -377,6 +387,7 @@ namespace CreatureHunt.Core
             recent.Clear();
             expectsNewRoom = true;
             isBlind = !Look.Tracking;
+            lostBy = ScanAgainReason.None;
             walked = new SafeArea();
             seen = new List<RoomSurface>();
             foundPlaces = false;
@@ -490,6 +501,7 @@ namespace CreatureHunt.Core
                 return;
             Phase = GamePhase.Start;
             waitsToPlay = false;
+            lostBy = ScanAgainReason.None;
             Round = null;
             CurrentHints = default;
             ForgetHunt();
@@ -512,12 +524,15 @@ namespace CreatureHunt.Core
             // Somebody else may hold the iPad now.
             if (Phase == GamePhase.AskingGrownUp)
                 sum.Renew();
-            LosePlaces();
+            LosePlaces(ScanAgainReason.Interrupted);
         }
 
         // No place from before may be shown, tapped or played in again.
-        void LosePlaces()
+        void LosePlaces(ScanAgainReason why)
         {
+            // At home nobody is doing anything that could end, unless play was pressed already.
+            if (HasRoom && (Phase != GamePhase.Start || waitsToPlay))
+                lostBy = why;
             if (Phase != GamePhase.Start && Phase != GamePhase.Party)
             {
                 AskToScan();
@@ -529,10 +544,13 @@ namespace CreatureHunt.Core
             Round = null;
         }
 
+        // One that was scanned, or is being scanned.
+        bool HasRoom => room != null || Proposed != null || Phase == GamePhase.Scanning;
+
         // Only when there was something to end.
         void ReportEnd(string why)
         {
-            if (room != null || Proposed != null || Phase == GamePhase.Scanning)
+            if (HasRoom)
                 Report?.Invoke($"Ended in {Phase}: {why}");
         }
 
@@ -585,7 +603,7 @@ namespace CreatureHunt.Core
                 if (Phase == GamePhase.Scanning && walked.Steps.Count == 0)
                     BeginScan();
                 else
-                    LosePlaces();
+                    LosePlaces(ScanAgainReason.LostPlace);
                 Notice = ChooseNotice(false);
                 return;
             }
@@ -655,7 +673,7 @@ namespace CreatureHunt.Core
         bool IsLostNow()
         {
             bool isLost = tracking.Tick(now, Look.Tracking) != GuardState.Fine;
-            return isLost && (Phase != GamePhase.Scanning || !isBlind || now - scanBegan >= SecondsUntilLostInNewScan);
+            return isLost && (Phase != GamePhase.Scanning || walked.Steps.Count > 0 || now - scanBegan >= SecondsUntilLostInNewScan);
         }
 
         Notice ChooseNotice(bool isLost)
@@ -805,6 +823,8 @@ namespace CreatureHunt.Core
                 if (surfaces.Count > 0)
                 {
                     BeginScan();
+                    // One more new map, which needs its time again. This comes once at most, as the iPad knows its place now.
+                    scanBegan = now;
                     return;
                 }
             }

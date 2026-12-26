@@ -22,6 +22,9 @@ namespace CreatureHunt.Game
 
         bool IsCameraBlocked { get; }
 
+        /// <summary>True once the camera may be used. iPadOS asks for that the first time, and stops the game meanwhile.</summary>
+        bool IsCameraAllowed { get; }
+
         /// <summary>
         /// Keeps an eye on these places of the real room, in Space, instead of on those before. Null for none.
         /// </summary>

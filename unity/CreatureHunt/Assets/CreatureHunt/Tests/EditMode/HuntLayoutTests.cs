@@ -51,14 +51,38 @@ namespace CreatureHunt.Tests
         public void The_button_to_hold_is_far_from_every_key()
         {
             foreach ((PixelRect safe, HuntScreen screen, IReadOnlyDictionary<Piece, PixelRect> places) in All()
-                .Where(one => one.screen == HuntScreen.Approve || one.screen == HuntScreen.CallGrownUp))
+                .Where(one => one.screen == HuntScreen.Approve || one.screen == HuntScreen.ApproveTyping || one.screen == HuntScreen.CallGrownUp))
             {
-                Piece held = screen == HuntScreen.Approve ? Piece.Approve : Piece.BeginScan;
+                PixelRect held = screen == HuntScreen.CallGrownUp ? places[Piece.BeginScan] : HuntLayout.Compute(safe, HuntScreen.ApproveHold)[Piece.Approve];
                 Piece[] keys = places.Keys.Where(HuntLayout.IsKey).ToArray();
                 Assert.AreEqual(12, keys.Length);
                 CollectionAssert.AreEquivalent(Enumerable.Range(0, 10), keys.Select(HuntLayout.DigitOf).Where(digit => digit != null));
                 foreach (Piece key in keys)
-                    Assert.Greater(places[key].X - places[held].Right, safe.Height * 0.04f, $"{screen} {key}");
+                    Assert.Greater(places[key].X - held.Right, safe.Height * 0.04f, $"{screen} {key}");
+            }
+        }
+
+        // How much of the screen is under something, as nothing overlaps but the panel and what is on it.
+        static float Covered(HuntScreen screen, PixelRect safe)
+        {
+            IReadOnlyDictionary<Piece, PixelRect> places = HuntLayout.Compute(safe, screen);
+            PixelRect panel = places[Piece.Panel];
+            return places.Where(place => !HuntLayout.IsNotice(place.Key) && (place.Key == Piece.Panel || !place.Value.IsInside(panel)))
+                .Sum(place => place.Value.Width * place.Value.Height) / (safe.Width * safe.Height);
+        }
+
+        [Test]
+        public void The_floor_to_approve_can_be_seen_better_while_typing_and_almost_all_of_it_before_the_hold()
+        {
+            foreach ((float, float) ipad in IPads)
+            {
+                PixelRect safe = Safe(ipad);
+                Assert.Less(Covered(HuntScreen.ApproveTyping, safe), 0.3f);
+                Assert.Less(Covered(HuntScreen.ApproveHold, safe), 0.16f);
+                // A finger that types fast finds the second key where it was.
+                IReadOnlyDictionary<Piece, PixelRect> before = HuntLayout.Compute(safe, HuntScreen.Approve), typing = HuntLayout.Compute(safe, HuntScreen.ApproveTyping);
+                foreach (Piece piece in typing.Keys.Where(piece => piece != Piece.Panel))
+                    Assert.AreEqual(before[piece].ToString(), typing[piece].ToString(), piece.ToString());
             }
         }
 

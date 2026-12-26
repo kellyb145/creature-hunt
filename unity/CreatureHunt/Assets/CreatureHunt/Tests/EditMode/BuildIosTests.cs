@@ -5,12 +5,39 @@ using System.Linq;
 using System.Text.RegularExpressions;
 using CreatureHunt.Editor;
 using NUnit.Framework;
+using UnityEditor;
 using UnityEngine;
+using UnityEngine.iOS;
 
 namespace CreatureHunt.Tests
 {
     public class BuildIosTests
     {
+        /// <summary>
+        /// Small hands hold the iPad at its edges, and one swipe from there would end the hunt. Put off, the first swipe does
+        /// nothing. iPadOS ignores this at the lower edge when the line there is hidden, so that has to stay.
+        /// </summary>
+        [Test]
+        public void The_first_swipe_from_any_edge_belongs_to_the_game()
+        {
+            Assert.AreEqual(SystemGestureDeferMode.All, PlayerSettings.iOS.deferSystemGesturesMode);
+            Assert.IsFalse(PlayerSettings.iOS.hideHomeButton);
+            // The export sets it by itself too, whatever the project says.
+            try
+            {
+                PlayerSettings.iOS.deferSystemGesturesMode = SystemGestureDeferMode.None;
+                PlayerSettings.iOS.hideHomeButton = true;
+                BuildIos.DeferEdgeGestures();
+                Assert.AreEqual(SystemGestureDeferMode.All, PlayerSettings.iOS.deferSystemGesturesMode);
+                Assert.IsFalse(PlayerSettings.iOS.hideHomeButton);
+            }
+            finally
+            {
+                PlayerSettings.iOS.deferSystemGesturesMode = SystemGestureDeferMode.All;
+                PlayerSettings.iOS.hideHomeButton = false;
+            }
+        }
+
         /// <summary>
         /// Unity leaves engine classes out of the iPad app that it thinks nobody uses. The export checks a list of those the
         /// code makes by itself, and a class that is not on the list would be missed only on the iPad.

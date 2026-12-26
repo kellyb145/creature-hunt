@@ -98,6 +98,9 @@ namespace CreatureHunt.Tests
         // How exact the checks are. The distances are the same as in the test of a child that walks straight at things.
         const double Exactly = 0.01, ThingsSlack = 0.04, DropsSlack = 0.06, HeightSlack = 0.03;
 
+        // ARKit builds a new map before it knows its place.
+        const double LongestStart = 3.5, PatienceWithNewMap = 4;
+
         const double Speed = 1.2, LiftSpeed = 1.0;
         const int MostTicks = 60000, MostScansInARow = 12;
 
@@ -129,6 +132,10 @@ namespace CreatureHunt.Tests
         Vec3 forward = new Vec3(0, 0.3f, 1);
         bool tracking = true, isNumberMissing;
         double now, trackedAt;
+
+        // A new map: when it was asked for, from when on the iPad knows its place in it, and whether it ever did.
+        double mapSince = double.NegativeInfinity, mapKnownFrom = double.NegativeInfinity;
+        bool isMapKnown, isScanTroubled;
         int roomNumber, ticks;
         List<RoomSurface> surfaces = new List<RoomSurface>();
         double surfacesAt = double.PositiveInfinity;
@@ -208,10 +215,12 @@ namespace CreatureHunt.Tests
 
         double MetersMoved => Math.Sqrt(Math.Pow(shift.x - area.Shift.x, 2) + Math.Pow(shift.y - area.Shift.y, 2) + Math.Pow(shift.z - area.Shift.z, 2));
 
+        bool KnowsPlace => tracking && !isNumberMissing && now >= mapKnownFrom;
+
         // Why no creature may be seen or touched, and no hint given, or null.
         string WhyNothing()
         {
-            if (!tracking || isNumberMissing)
+            if (!KnowsPlace)
                 return "while the iPad does not know its place";
             if (area == null)
                 return "in places from before";
@@ -420,7 +429,8 @@ namespace CreatureHunt.Tests
                 surfacesAt = double.PositiveInfinity;
             }
             LookAtAnchors();
-            bool knows = tracking && !isNumberMissing;
+            bool knows = KnowsPlace;
+            isMapKnown |= knows;
             // Whatever of this is true, no place from before may be used in this frame any more.
             bool isWorthless = now - trackedAt > LongestLoss + 1e-6 || area != null && IsAnyAnchorKnown && MetersMoved > MostMoved + Exactly;
             if (knows)
@@ -435,7 +445,7 @@ namespace CreatureHunt.Tests
                 if (!game.Round.Creatures[i].IsFound)
                     left.Add(game.Round.Creatures[i].Id);
             float nan = isNumberMissing ? float.NaN : 0;
-            game.Tick(now, new SeekerLook(new Vec3((float)(x + shift.x) + nan, (float)(y + shift.y), (float)(z + shift.z)), forward, tracking), surfaces, roomNumber);
+            game.Tick(now, new SeekerLook(new Vec3((float)(x + shift.x) + nan, (float)(y + shift.y), (float)(z + shift.z)), forward, tracking && now >= mapKnownFrom), surfaces, roomNumber);
 
             if (game.Phase == GamePhase.Hunting && area != null && !area.IsApproved)
             {
@@ -455,8 +465,10 @@ namespace CreatureHunt.Tests
                 Rule(game.Level == Level.Easy && MetersTo(seen) <= LookMeters + 0.001, "something far away was found by looking");
             }
             CheckFinds();
-            if (game.Phase == GamePhase.Scanning)
+            if (game.Phase == GamePhase.Scanning && knows)
                 walked.Add((x, z));
+            Rule(game.Phase != GamePhase.Scanning || isMapKnown || isScanTroubled || now - mapSince >= PatienceWithNewMap || game.Notice != Notice.LookAround,
+                "a scan begins with a lost place, although nothing is wrong");
 
             // Nothing to be seen, and nobody says why.
             bool isHidden = (game.Phase == GamePhase.Hunting || game.Phase == GamePhase.Paused) && !game.ShowsCreatures;
@@ -511,6 +523,9 @@ namespace CreatureHunt.Tests
             surfacesAt = now + Between(0.2, 0.6);
             walked = new List<(double, double)>();
             trackedAt = now;
+            mapSince = now;
+            mapKnownFrom = now + Between(0, LongestStart);
+            isMapKnown = false;
         }
 
         void CheckNothingIsLeft()
@@ -695,6 +710,7 @@ namespace CreatureHunt.Tests
         void Trouble()
         {
             trouble--;
+            isScanTroubled = true;
             HuntRound had = game.Round;
             RoomModel proposed = game.Proposed;
             bool hadPlaces = area != null;
@@ -986,6 +1002,7 @@ namespace CreatureHunt.Tests
         void LetGrownUpBegin()
         {
             tracking = true;
+            isScanTroubled = false;
             if (++scansInARow > MostScansInARow)
                 throw hasHunted ? new RuleBroken("the room cannot be scanned well enough any more") : (Exception)new RoomRefused();
             // The scan begins where the first one did.

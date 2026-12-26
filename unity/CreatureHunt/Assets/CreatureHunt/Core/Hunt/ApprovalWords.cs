@@ -11,6 +11,14 @@ namespace CreatureHunt.Core
             + "\u2022 Block off stairs, stoves, fireplaces and gates. I can't see heat, and can miss stairs and glass.\n"
             + "\u2022 Green or yellow on a bed or table? Scan again.\n"
             + "\u2022 Green or yellow by a drop or something hot? Block it off, or scan again and stay 2 big steps away.\n"
-            + "\u2022 Safe? Solve the sum, then hold the button.";
+            + "\u2022 Safe? Solve the sum.";
+
+        /// <summary>
+        /// Right above the keys. Laid down to type with both hands, the iPad sees nothing, and soon the scan is lost.
+        /// </summary>
+        public const string KeepUp = "Keep the iPad up, facing the floor.";
+
+        /// <summary>All that is left once the sum is right, as the floor is what there is to look at.</summary>
+        public const string LookOnceMore = "Look at all the green and yellow floor once more.";
     }
 }

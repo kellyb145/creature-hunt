@@ -544,10 +544,10 @@ namespace CreatureHunt.Tests
         {
             string words = ApprovalWords.Text;
             foreach (string word in new[] { "GROWN-UP", "hide on green", "led over yellow", "Block off stairs, stoves, fireplaces and gates", "can't see heat",
-                "miss stairs and glass", "Green or yellow on a bed or table? Scan again.", "Green or yellow by a drop or something hot? Block it off, or scan again and stay 2 big steps away", "Solve the sum, then hold the button" })
+                "miss stairs and glass", "Green or yellow on a bed or table? Scan again.", "Green or yellow by a drop or something hot? Block it off, or scan again and stay 2 big steps away", "Safe? Solve the sum." })
                 StringAssert.Contains(word, words);
             string[] all = words.Split(new[] { ' ', '\n', '\u2022' }, StringSplitOptions.RemoveEmptyEntries);
-            Assert.LessOrEqual(all.Length, 70, "it is read by somebody with a child beside them");
+            Assert.LessOrEqual(all.Length, 66, "it is read by somebody with a child beside them");
             foreach (string sentence in words.Split('.', '?', ':', '\n'))
                 Assert.LessOrEqual(sentence.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries).Length, 16, sentence);
         }

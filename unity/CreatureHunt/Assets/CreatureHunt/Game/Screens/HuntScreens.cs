@@ -29,6 +29,7 @@ namespace CreatureHunt.Game
         const float StepsPerSecond = 2.5f;
         const float NoticeInside = 0.62f;
         const float SecondsToLift = 1.6f;
+        const string LostWords = "The iPad has lost its place.";
         static readonly Piece[] HeldPieces = { Piece.House, Piece.Gear, Piece.BeginScan };
         static readonly Color SlateColor = new Color32(70, 84, 102, 255), PanelColor = new Color32(28, 32, 39, 250),
             Dim = new Color32(46, 52, 61, 255), Held = new Color32(40, 140, 70, 255), Calm = new Color32(36, 104, 56, 255),
@@ -114,6 +115,7 @@ namespace CreatureHunt.Game
             MakePlated(Piece.Call, Icons.Orange, true, Icon.GrownUp, NoticeInside);
             MakeWords(Piece.CallWords, TextAnchor.MiddleCenter);
             widgets[Piece.CallWords].Words.text = "Grown-up: solve the sum,\nthen hold the green button for 2 seconds.";
+            MakeWords(Piece.CallReason, TextAnchor.MiddleCenter);
             MakeHeld(Piece.BeginScan, Icons.Green, Icon.Tablet, 0.62f, SecondsToBegin);
 
             MakePlated(Piece.Walker, Icons.Sky, true, Icon.Walk1, 0.72f);
@@ -125,6 +127,8 @@ namespace CreatureHunt.Game
 
             MakeWords(Piece.Words, TextAnchor.UpperLeft);
             widgets[Piece.Words].Words.text = ApprovalWords.Text;
+            MakeWords(Piece.KeepUp, TextAnchor.MiddleLeft);
+            widgets[Piece.KeepUp].Words.text = ApprovalWords.KeepUp;
             MakeWords(Piece.Question, TextAnchor.MiddleLeft);
             MakeWords(Piece.Build, TextAnchor.MiddleCenter);
             MakeWords(Piece.Speed, TextAnchor.MiddleCenter);
@@ -171,8 +175,15 @@ namespace CreatureHunt.Game
                     // A child alone sees no button that would start anything.
                     ShowKeys(game, game.IsSumRight ? "Right! Now hold the green button." : null);
                     widgets[Piece.BeginScan].Place.gameObject.SetActive(game.IsSumRight);
+                    widgets[Piece.CallReason].Place.gameObject.SetActive(game.WhyScanAgain != ScanAgainReason.None);
+                    widgets[Piece.CallReason].Words.text = game.WhyScanAgain == ScanAgainReason.LostPlace
+                        ? "The iPad lost its place, so the room must be scanned again." : "The game was interrupted, so the room must be scanned again.";
                     break;
                 case HuntScreen.Approve:
+                case HuntScreen.ApproveTyping:
+                    ShowKeys(game, game.Look.Tracking ? null : LostWords);
+                    break;
+                case HuntScreen.ApproveHold:
                     ShowApproval(game);
                     break;
                 case HuntScreen.Hunt:
@@ -204,7 +215,7 @@ namespace CreatureHunt.Game
             GamePhase.Start => game.IsInSettings ? HuntScreen.GrownUps : HuntScreen.Start,
             GamePhase.AskingGrownUp => HuntScreen.CallGrownUp,
             GamePhase.Scanning => HuntScreen.Scan,
-            GamePhase.Approving => HuntScreen.Approve,
+            GamePhase.Approving => game.IsSumRight ? HuntScreen.ApproveHold : game.Sum.Typed != "" ? HuntScreen.ApproveTyping : HuntScreen.Approve,
             GamePhase.Party => game.IsDancing ? HuntScreen.Party : HuntScreen.Hunt,
             _ => isLevelsOpen ? HuntScreen.Levels : HuntScreen.Hunt,
         };
@@ -216,7 +227,8 @@ namespace CreatureHunt.Game
             bool isSamePlace = area.X == laidOutFor.X && area.Y == laidOutFor.Y && area.Width == laidOutFor.Width && area.Height == laidOutFor.Height;
             if (screen == Screen && isSamePlace && slotsNeeded == slots && !isAlone)
                 return;
-            if (screen != Screen)
+            // The keys stay where they are when the words above them come or go, and nobody waits between two digits.
+            if (screen != Screen && !(HasApprovalKeys(screen) && HasApprovalKeys(Screen)))
                 sinceChange = 0;
             Screen = screen;
             laidOutFor = area;
@@ -235,11 +247,13 @@ namespace CreatureHunt.Game
             }
         }
 
+        static bool HasApprovalKeys(HuntScreen screen) => screen == HuntScreen.Approve || screen == HuntScreen.ApproveTyping;
+
         internal static void SetSize(Text words, Piece piece, float unit)
         {
             words.resizeTextForBestFit = true;
             words.resizeTextMinSize = Mathf.RoundToInt(unit * 0.012f);
-            words.resizeTextMaxSize = Mathf.RoundToInt(unit * (piece == Piece.Words ? 0.04f : piece == Piece.Question ? 0.036f : 0.032f));
+            words.resizeTextMaxSize = Mathf.RoundToInt(unit * (piece == Piece.Words ? 0.04f : piece == Piece.Question || piece == Piece.KeepUp || piece == Piece.CallReason ? 0.036f : 0.032f));
         }
 
         void ShowLevels(HuntGame game)
@@ -324,12 +338,10 @@ namespace CreatureHunt.Game
 
         void ShowApproval(HuntGame game)
         {
-            bool isRight = game.IsSumRight;
             // Nobody can say that an area is safe which is not drawn yet, or not where it belongs.
             bool isSeen = game.Look.Tracking && game.IsAreaReady;
-            ShowKeys(game, !game.Look.Tracking ? "The iPad has lost its place." : isRight ? "Look at the green and yellow floor once more." : null);
+            widgets[Piece.Question].Words.text = game.Look.Tracking ? ApprovalWords.LookOnceMore : LostWords;
             Widget approve = widgets[Piece.Approve];
-            approve.Place.gameObject.SetActive(isRight);
             approve.Plate.color = isSeen ? Calm : Dim;
             approve.Fill.gameObject.SetActive(game.Approved > 0);
             approve.Fill.rectTransform.anchorMax = new Vector2(Mathf.Max(0.05f, game.Approved), 1);

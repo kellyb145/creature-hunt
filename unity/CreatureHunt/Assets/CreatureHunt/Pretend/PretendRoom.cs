@@ -26,13 +26,17 @@ namespace CreatureHunt.Pretend
         PretendScan scan;
         bool scanning;
         int colored;
+        double knowsPlaceFrom = double.NegativeInfinity;
 
         public PracticeRoom Room { get; private set; }
 
         /// <summary>Set to act as an iPad that does not know where it is.</summary>
         public bool TrackingLost { get; set; }
 
-        public bool IsTracking => !TrackingLost;
+        /// <summary>For so long after a fresh scan began it does not know where it is, as ARKit does while it starts a new map.</summary>
+        public double SecondsToStart { get; set; } = 2;
+
+        public bool IsTracking => !TrackingLost && HuntDirector.Clock() >= knowsPlaceFrom;
         public Camera Camera => roomCamera;
         public Transform Space => transform;
         public IReadOnlyList<RoomSurface> Surfaces => scan.Seen;
@@ -40,6 +44,8 @@ namespace CreatureHunt.Pretend
 
         /// <summary>Set to act as an iPad on which the camera was turned off.</summary>
         public bool IsCameraBlocked { get; set; }
+
+        public bool IsCameraAllowed => !IsCameraBlocked;
 
         /// <summary>Set to act as an iPad that found out its map was wrong by this much.</summary>
         public Vec3 MapCorrection { get; set; }
@@ -66,6 +72,7 @@ namespace CreatureHunt.Pretend
         {
             scan = new PretendScan(Room);
             RoomNumber++;
+            knowsPlaceFrom = HuntDirector.Clock() + SecondsToStart;
             colored = 0;
             foreach ((Mesh mesh, Color32[] colors) in drawn.Values)
                 mesh.colors32 = colors.Select(_ => Unseen).ToArray();
@@ -87,6 +94,8 @@ namespace CreatureHunt.Pretend
             foreach (RoomSurface surface in room.Surfaces)
                 Draw(surface);
             StartFreshScan();
+            // Nobody asked for this map, and it is there at once.
+            knowsPlaceFrom = double.NegativeInfinity;
             scanning = false;
             roomCamera.transform.SetPositionAndRotation(transform.TransformPoint(RoomSpace.ToUnity(room.Walk[0])), Quaternion.Euler(20, 45, 0));
         }
@@ -97,7 +106,7 @@ namespace CreatureHunt.Pretend
         {
             if (!scanning)
                 return;
-            scan.Tick(Time.timeAsDouble, RoomSpace.LookFrom(roomCamera.transform, transform, IsTracking));
+            scan.Tick(HuntDirector.Clock(), RoomSpace.LookFrom(roomCamera.transform, transform, IsTracking));
             for (; colored < scan.Seen.Count; colored++)
             {
                 (Mesh mesh, Color32[] colors) = drawn[scan.Seen[colored]];

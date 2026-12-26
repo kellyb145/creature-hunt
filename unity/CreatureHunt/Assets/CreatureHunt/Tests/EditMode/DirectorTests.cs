@@ -26,6 +26,7 @@ namespace CreatureHunt.Tests
         public IReadOnlyList<RoomSurface> Surfaces => Room.Surfaces;
         public int RoomNumber { get; set; }
         public bool IsCameraBlocked { get; set; }
+        public bool IsCameraAllowed { get; set; } = true;
         public IReadOnlyList<Vec3> WatchedPlaces { get; set; }
 
         public void Watch(IReadOnlyList<Vec3> places) => Watched = WatchedPlaces = places;
@@ -54,7 +55,7 @@ namespace CreatureHunt.Tests
     {
         const double Seconds = 0.05;
 
-        readonly GameObject canvas = new GameObject("Canvas", typeof(Canvas)), hunt = new GameObject("Hunt"), room = new GameObject("Room", typeof(FakeRoom)),
+        readonly GameObject canvas = new GameObject("Canvas", typeof(Canvas)), hunt = new GameObject("Hunt"), room = new GameObject("Room"),
             eye = new GameObject("Eye", typeof(Camera));
         readonly Material material = new Material(Shader.Find("CreatureHunt/Soft"));
         readonly Func<double> clock = HuntDirector.Clock;
@@ -75,9 +76,13 @@ namespace CreatureHunt.Tests
         /// <summary>The area that was approved last.</summary>
         public RoomModel Area;
         public FakeRoom Room => room.GetComponent<FakeRoom>();
-        public HuntGame Game => Director.Game;
 
-        public DirectorInARoom()
+        /// <summary>The practice room as it is on the PC, in place of a room of which the test says everything, or null.</summary>
+        public PretendRoom Pretend => room.GetComponent<PretendRoom>();
+        public HuntGame Game => Director.Game;
+        PracticeRoom Practice => Pretend != null ? Pretend.Room : Room.Room;
+
+        public DirectorInARoom(bool isPretend = false)
         {
             HuntDirector.Clock = () => now;
             HuntDirector.Step = () => (float)Seconds;
@@ -87,10 +92,21 @@ namespace CreatureHunt.Tests
             System.IO.File.Delete(Speeds);
             HuntDirector.SpeedPath = Speeds;
             HuntDirector.FrameTook = () => FrameTakes;
-            Room.Eye = eye.GetComponent<Camera>();
+            if (isPretend)
+            {
+                var pretend = new SerializedObject(room.AddComponent<PretendRoom>());
+                pretend.FindProperty("roomCamera").objectReferenceValue = eye.GetComponent<Camera>();
+                pretend.FindProperty("material").objectReferenceValue = material;
+                pretend.ApplyModifiedPropertiesWithoutUndo();
+                Call(Pretend, "Awake");
+            }
+            else
+            {
+                room.AddComponent<FakeRoom>().Eye = eye.GetComponent<Camera>();
+            }
             Director = hunt.AddComponent<HuntDirector>();
             var fields = new SerializedObject(Director);
-            fields.FindProperty("roomSource").objectReferenceValue = Room;
+            fields.FindProperty("roomSource").objectReferenceValue = isPretend ? Pretend : (MonoBehaviour)Room;
             fields.FindProperty("canvas").objectReferenceValue = canvas.GetComponent<Canvas>();
             fields.FindProperty("creatureMaterial").objectReferenceValue = material;
             CreatureModel[] models = CreatureImporter.LoadAll();
@@ -101,11 +117,10 @@ namespace CreatureHunt.Tests
             fields.ApplyModifiedPropertiesWithoutUndo();
             Call(Director, "Awake");
             Call(hunt.GetComponent<GameSounds>(), "Awake");
-            Call(Director, "Start");
             Director.NewGame(4);
             Game.SetLevel(Level.Easy);
             Game.SetSize(RoundSize.Short);
-            StandAt(Room.Room.Walk[0]);
+            StandAt(Practice.Walk[0]);
         }
 
         /// <summary>Unity calls none of these outside play mode.</summary>
@@ -118,6 +133,8 @@ namespace CreatureHunt.Tests
         public void Frame()
         {
             Tick();
+            if (Pretend != null)
+                Call(Pretend, "Update");
             Call(Director, "Update");
         }
 
@@ -155,7 +172,7 @@ namespace CreatureHunt.Tests
             Frame();
             Game.ScanNow();
             Wait(1);
-            foreach (Vec3 step in Room.Room.Walk)
+            foreach (Vec3 step in Practice.Walk)
                 WalkTo(step);
             Wait(1);
         }
@@ -329,7 +346,7 @@ namespace CreatureHunt.Tests
             hunt.Room.RoomNumber++;
             hunt.Frame();
             hunt.Frame();
-            Assert.AreEqual(VoiceLines.Text(VoiceLine.CallGrownUp), hunt.Voice.Said.Last());
+            Assert.AreEqual(VoiceLines.Text(VoiceLine.CallAfterLoss), hunt.Voice.Said.Last());
         }
 
         [Test]
@@ -462,6 +479,72 @@ namespace CreatureHunt.Tests
             new GuardLog(hunt.Speeds).Add("Speed: 91% smooth, slowest 90 ms, not passed", new DateTime(2027, 1, 2, 3, 4, 5));
             DirectorInARoom.Call(hunt.Director, "ReadLastSpeed");
             Assert.AreEqual("The last hunt, 01-02 03:04:05\nSpeed: 91% smooth, slowest 90 ms, not passed", hunt.Director.Screens.LastSpeed);
+        }
+
+        [Test]
+        public void The_child_is_greeted_once_and_only_after_the_question_about_the_camera()
+        {
+            // While iPadOS asks, the game stands still and is silent.
+            hunt.Room.IsCameraAllowed = false;
+            hunt.Voice.Said.Clear();
+            hunt.Frame();
+            DirectorInARoom.Call(hunt.Director, "OnApplicationPause", true);
+            DirectorInARoom.Call(hunt.Director, "OnApplicationPause", false);
+            Assert.IsEmpty(hunt.Voice.Said, "it would be cut off");
+            hunt.Room.IsCameraAllowed = true;
+            hunt.Wait(20);
+            CollectionAssert.AreEqual(new[] { VoiceLines.Text(VoiceLine.Welcome) }, hunt.Voice.Said);
+        }
+
+        [Test]
+        public void Nobody_is_greeted_in_the_middle_of_something_else()
+        {
+            hunt.Room.IsCameraAllowed = false;
+            hunt.Voice.Said.Clear();
+            hunt.Frame();
+            hunt.Game.ScanNow();
+            // Until the first words about the scan are over.
+            hunt.Wait(6);
+            hunt.Room.IsCameraAllowed = true;
+            hunt.Wait(10);
+            Assert.IsFalse(Heard(VoiceLine.Welcome));
+        }
+
+        [Test]
+        public void The_grown_up_hears_why_the_room_has_to_be_scanned_again([Values] bool isAway)
+        {
+            hunt.Hunt();
+            hunt.Voice.Said.Clear();
+            if (isAway)
+            {
+                DirectorInARoom.Call(hunt.Director, "OnApplicationPause", true);
+                DirectorInARoom.Call(hunt.Director, "OnApplicationPause", false);
+            }
+            else
+            {
+                hunt.Room.RoomNumber++;
+            }
+            hunt.Wait(1);
+            string expected = VoiceLines.Text(isAway ? VoiceLine.CallAfterBreak : VoiceLine.CallAfterLoss);
+            CollectionAssert.AreEqual(new[] { expected }, hunt.Voice.Said);
+            hunt.Wait(16);
+            CollectionAssert.AreEqual(new[] { expected, expected }, hunt.Voice.Said, "whoever comes later hears it too");
+        }
+
+        [Test]
+        public void Once_the_sum_is_right_the_voice_asks_for_the_button_and_not_for_the_sum()
+        {
+            hunt.Scan();
+            hunt.Game.FinishScan();
+            hunt.Wait(1);
+            Assert.AreEqual(GamePhase.Approving, hunt.Game.Phase);
+            Assert.AreEqual(VoiceLines.Text(VoiceLine.CheckArea), hunt.Voice.Said.Last());
+            hunt.Game.Solve();
+            hunt.Voice.Said.Clear();
+            hunt.Wait(40);
+            string expected = VoiceLines.Text(VoiceLine.HoldArea);
+            CollectionAssert.IsNotEmpty(hunt.Voice.Said);
+            Assert.IsTrue(hunt.Voice.Said.All(said => said == expected), string.Join(" | ", hunt.Voice.Said));
         }
 
         [Test]

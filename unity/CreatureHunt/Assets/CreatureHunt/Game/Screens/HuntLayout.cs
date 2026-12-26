@@ -4,8 +4,11 @@ using CreatureHunt.Core;
 
 namespace CreatureHunt.Game
 {
-    /// <summary>What is on the screen. Levels is the hunt with the three level pictures over it.</summary>
-    public enum HuntScreen { Start, Scan, Approve, Hunt, Levels, Party, GrownUps, CallGrownUp }
+    /// <summary>
+    /// What is on the screen. Levels is the hunt with the three level pictures over it. While an area is approved there are three:
+    /// first all the words, then only the keys while the answer is typed, and once it is right almost nothing, to see the floor.
+    /// </summary>
+    public enum HuntScreen { Start, Scan, Approve, Hunt, Levels, Party, GrownUps, CallGrownUp, ApproveTyping, ApproveHold }
 
     /// <summary>Everything that has a place on some screen. Slot1 is the first of the paws that fill during a hunt.</summary>
     public enum Piece
@@ -15,7 +18,8 @@ namespace CreatureHunt.Game
         Slot1, Slot2, Slot3, Slot4, Slot5, Slot6, Slot7, Slot8,
         Panel, Words, Question, Key1, Key2, Key3, Key4, Key5, Key6, Key7, Key8, Key9, Delete, Key0, Enter, Approve, ScanAgain,
         Build, TestScreen, NewRoom, Speed, Back,
-        Backdrop, Call, CallWords, BeginScan,
+        Backdrop, Call, CallWords, CallReason, BeginScan,
+        KeepUp,
         Notice, NoticeWords,
     }
 
@@ -31,7 +35,7 @@ namespace CreatureHunt.Game
         // House and level button stay this part of the width away from the sides.
         const float FromSide = 0.1f;
         const float TopButton = 0.125f;
-        const float ApprovalWidth = 0.68f;
+        const float ApprovalWidth = 0.68f, HoldWidth = 0.47f;
         const float KeyHigh = 0.065f;
 
         public static bool IsForChildren(Piece piece) => piece <= Piece.Long || piece == Piece.Check || piece == Piece.Restart || piece == Piece.House || piece == Piece.Level;
@@ -84,8 +88,13 @@ namespace CreatureHunt.Game
                     AddCall(Add, width);
                     break;
                 case HuntScreen.Approve:
+                case HuntScreen.ApproveTyping:
                     Add(Piece.House, side, top, TopButton, TopButton);
-                    AddApproval(Add, width);
+                    AddApproval(Add, width, hasWords: screen == HuntScreen.Approve);
+                    break;
+                case HuntScreen.ApproveHold:
+                    Add(Piece.House, side, top, TopButton, TopButton);
+                    AddLastLook(Add, width, top);
                     break;
                 case HuntScreen.Hunt:
                 case HuntScreen.Levels:
@@ -116,25 +125,40 @@ namespace CreatureHunt.Game
                     throw new ArgumentOutOfRangeException(nameof(screen), screen, null);
             }
             // Beside the panel, if there is one.
-            Add(Piece.Notice, screen == HuntScreen.Approve ? (width - Margin - ApprovalWidth) / 2 : width / 2, 0.53f, 0.44f, 0.44f);
+            Add(Piece.Notice, screen == HuntScreen.Approve || screen == HuntScreen.ApproveTyping || screen == HuntScreen.ApproveHold ? (width - Margin - ApprovalWidth) / 2 : width / 2, 0.53f, 0.44f, 0.44f);
             Add(Piece.NoticeWords, width / 2, 0.22f, 0.9f, 0.13f);
             return places;
         }
 
-        // On the right, so that most of the area to judge stays in sight. The button to hold is beside the panel, far from every
-        // key, so that a finger still tapping on the keys does not come down on it.
-        static void AddApproval(Action<Piece, float, float, float, float> add, float width)
+        // On the right, so that most of the area to judge stays in sight. Once somebody types, the words make room for more of it.
+        static void AddApproval(Action<Piece, float, float, float, float> add, float width, bool hasWords)
         {
-            const float panel = ApprovalWidth, inside = 0.64f, hold = 0.47f;
-            float x = width - Margin - panel / 2;
-            add(Piece.Panel, x, 0.5f, panel, 1 - 2 * Margin);
-            add(Piece.Words, x, 0.6825f, inside, 0.56f);
-            add(Piece.Question, x, 0.37f, inside, 0.06f);
+            const float panel = ApprovalWidth, inside = 0.64f, typing = 0.455f;
+            float x = width - Margin - panel / 2, high = hasWords ? 1 - Margin : typing;
+            add(Piece.Panel, x, (Margin + high) / 2, panel, high - Margin);
+            if (hasWords)
+                add(Piece.Words, x, 0.7025f, inside, 0.516f);
+            add(Piece.KeepUp, x, 0.4165f, inside, 0.051f);
+            add(Piece.Question, x, 0.364f, inside, 0.051f);
             AddKeys(add, x, 0.335f, inside);
-            add(Piece.Approve, FromSide * width + hold / 2, 0.13f, hold, 0.17f);
-            // The other choice is right above it, and leaves the panel to the words, which have to be easy to read.
-            add(Piece.ScanAgain, FromSide * width + hold / 2, 0.27f, hold, KeyHigh);
+            AddScanAgain(add, width);
         }
+
+        // One line along the upper edge, and the two choices. The button to hold is far from where every key was, so that a
+        // finger still tapping on the keys does not come down on it.
+        static void AddLastLook(Action<Piece, float, float, float, float> add, float width, float top)
+        {
+            const float line = 0.9f, inside = 0.86f;
+            float x = width - Margin - line / 2;
+            add(Piece.Panel, x, top, line, 0.075f);
+            add(Piece.Question, x, top, inside, 0.06f);
+            add(Piece.Approve, FromSide * width + HoldWidth / 2, 0.13f, HoldWidth, 0.17f);
+            AddScanAgain(add, width);
+        }
+
+        // Right above the button to hold.
+        static void AddScanAgain(Action<Piece, float, float, float, float> add, float width) =>
+            add(Piece.ScanAgain, FromSide * width + HoldWidth / 2, 0.27f, HoldWidth, KeyHigh);
 
         // On the left the picture for the child and, once the sum is solved, the button to hold. On the right the sum.
         static void AddCall(Action<Piece, float, float, float, float> add, float width)
@@ -144,6 +168,7 @@ namespace CreatureHunt.Game
             add(Piece.Call, left, 0.61f, 0.44f, 0.44f);
             add(Piece.CallWords, left, 0.32f, 0.6f, 0.12f);
             add(Piece.BeginScan, left, 0.135f, 0.22f, 0.22f);
+            add(Piece.CallReason, x, 0.835f, panel, 0.11f);
             add(Piece.Panel, x, 0.5f, panel, 0.48f);
             add(Piece.Question, x, 0.68f, inside, 0.07f);
             AddKeys(add, x, 0.62f, inside);

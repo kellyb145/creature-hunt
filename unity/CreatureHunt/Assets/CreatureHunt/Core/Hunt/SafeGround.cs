@@ -166,10 +166,12 @@ namespace CreatureHunt.Core
             return false;
         }
 
-        static bool GoesOverAny(IReadOnlyList<RoomSurface> surfaces, Vec3 a, Vec3 b)
+        internal static bool GoesOverAny(IReadOnlyList<RoomSurface> surfaces, Vec3 a, Vec3 b)
         {
+            // What is surely farther away than the whole way is long cannot be in it. Leaving it alone saves most of the work.
+            float reach = Flat.Distance(a, b) + PastCorner;
             for (int i = 0; i < surfaces.Count; i++)
-                if (Flat.GoesOver(a, b, surfaces[i].Outline))
+                if (!surfaces[i].IsFar(a, reach) && Flat.GoesOver(a, b, surfaces[i].Outline))
                     return true;
             return false;
         }
@@ -213,7 +215,7 @@ namespace CreatureHunt.Core
                 Vec3 here = SafeWay.Between(from, to, (float)i / parts);
                 // An unknown distance is not far enough.
                 foreach ((RoomSurface thing, float keep) in thingsNear)
-                    if (!(Flat.DistanceTo(thing, here) >= keep - Rounding))
+                    if (!thing.IsFar(here, keep) && !(Flat.DistanceTo(thing, here) >= keep - Rounding))
                         return false;
                 // So far from the walk nobody looked for edges.
                 if (!IsStepWithin(here, EdgesKnownWithin - FromDrops) && FloorAt(here, FromDrops) == null)

@@ -74,6 +74,8 @@ namespace CreatureHunt.Tests
                     Game.StartScan();
                 if (HuntLayout.DigitOf(piece) is int digit)
                     Game.TypeDigit(digit);
+                if (piece == Piece.Delete)
+                    Game.DeleteDigit();
                 if (piece == Piece.Enter)
                     Game.EnterAnswer();
                 if (piece == Piece.Gear)
@@ -112,6 +114,14 @@ namespace CreatureHunt.Tests
                     case HuntScreen.Approve:
                         To(HuntScreen.Scan);
                         Game.FinishScan();
+                        break;
+                    case HuntScreen.ApproveTyping:
+                        To(HuntScreen.Approve);
+                        Game.TypeDigit(4);
+                        break;
+                    case HuntScreen.ApproveHold:
+                        To(HuntScreen.Approve);
+                        Game.Solve();
                         break;
                     case HuntScreen.Hunt:
                     case HuntScreen.Levels:
@@ -174,7 +184,7 @@ namespace CreatureHunt.Tests
         {
             using var player = new Player(icons);
             player.To(screen);
-            bool isForGrownUps = screen == HuntScreen.Approve || screen == HuntScreen.GrownUps || screen == HuntScreen.CallGrownUp;
+            bool isForGrownUps = screen == HuntScreen.Approve || screen == HuntScreen.ApproveTyping || screen == HuntScreen.ApproveHold || screen == HuntScreen.GrownUps || screen == HuntScreen.CallGrownUp;
             Assert.AreEqual(isForGrownUps, player.Screens.GetComponentsInChildren<Text>().Length > 0);
         }
 
@@ -207,6 +217,84 @@ namespace CreatureHunt.Tests
             StringAssert.Contains(player.Game.Sum.Question, player.Words());
             CollectionAssert.DoesNotContain(player.Shown(), Piece.Approve, "not before the sum is right");
             CollectionAssert.Contains(player.Shown(), Piece.House, "a way out for a child who got here alone");
+        }
+
+        const string KeepUp = "Keep the iPad up, facing the floor.";
+
+        [Test]
+        public void Who_types_the_answer_is_told_to_keep_the_iPad_up_and_sees_more_of_the_floor()
+        {
+            using var player = new Player(icons);
+            player.To(HuntScreen.Approve);
+            StringAssert.Contains(KeepUp, player.Words());
+            Piece[] before = player.Shown();
+
+            int answer = player.Game.Sum.Answer;
+            player.Screens.Press(Piece.Key1 + (answer / 10 - 1));
+            player.Wait(0.05);
+            StringAssert.Contains(KeepUp, player.Words());
+            CollectionAssert.AreEquivalent(before.Where(piece => piece != Piece.Words), player.Shown());
+            player.Screens.Press(Piece.Delete);
+            player.Wait(0.05);
+            CollectionAssert.AreEquivalent(before, player.Shown(), "the words can be read again");
+
+            // As fast as anybody types: no key is lost because the words went away.
+            player.Screens.Press(Piece.Key1 + (answer / 10 - 1));
+            player.Wait(0.05);
+            player.Screens.Press(answer % 10 == 0 ? Piece.Key0 : Piece.Key1 + (answer % 10 - 1));
+            player.Wait(0.05);
+            player.Screens.Press(Piece.Enter);
+            Assert.IsTrue(player.Game.IsSumRight);
+        }
+
+        [Test]
+        public void After_a_wrong_answer_the_words_are_there_again()
+        {
+            using var player = new Player(icons);
+            player.To(HuntScreen.Approve);
+            player.TypeAnswer(11);
+            player.Wait(0.1);
+            Assert.IsTrue(player.Screens.IsShown(Piece.Words));
+            StringAssert.Contains("Not right", player.Words());
+        }
+
+        [Test]
+        public void Once_the_sum_is_right_only_one_line_is_left_and_scan_again_still_works()
+        {
+            using var player = new Player(icons);
+            player.To(HuntScreen.ApproveHold);
+            Piece[] left = { Piece.House, Piece.Panel, Piece.Question, Piece.ScanAgain, Piece.Approve };
+            CollectionAssert.AreEquivalent(left, player.Shown());
+            StringAssert.Contains("Look at all the green and yellow floor once more.", player.Words());
+            StringAssert.DoesNotContain("GROWN-UP", player.Words());
+            Finger finger = player.Down(Piece.Approve);
+            player.Wait(1);
+            CollectionAssert.AreEquivalent(left, player.Shown(), "while it is held");
+            finger.Up();
+            player.Wait(0.1);
+            player.Screens.Press(Piece.ScanAgain);
+            Assert.AreEqual(GamePhase.AskingGrownUp, player.Game.Phase);
+        }
+
+        [Test]
+        public void The_grown_up_reads_why_the_room_has_to_be_scanned_again([Values] bool isAway)
+        {
+            using var player = new Player(icons);
+            player.To(HuntScreen.CallGrownUp);
+            Assert.IsFalse(player.Screens.IsShown(Piece.CallReason), "the first time");
+            StringAssert.DoesNotContain("scanned again", player.Words());
+            player.To(HuntScreen.Hunt);
+            if (isAway)
+                player.Game.WasAway(1);
+            else
+                player.Child.RoomNumber++;
+            player.Wait(1);
+            Assert.AreEqual(HuntScreen.CallGrownUp, player.Screens.Screen);
+            Assert.IsTrue(player.Screens.IsShown(Piece.CallReason));
+            StringAssert.Contains(isAway ? "The game was interrupted, so the room must be scanned again." : "The iPad lost its place, so the room must be scanned again.", player.Words());
+            player.Game.Solve();
+            player.Wait(0.1);
+            Assert.IsTrue(player.Screens.IsShown(Piece.CallReason), "also beside the green button");
         }
 
         [Test]
@@ -365,7 +453,7 @@ namespace CreatureHunt.Tests
         }
 
         // As a part of the screen's height. With the words and the panel of before it was 0.0259 and 0.0268.
-        const float ApprovalLetters = 0.0335f;
+        const float ApprovalLetters = 0.035f;
 
         [Test]
         public void The_words_before_an_approval_are_large_and_all_fit([Values(1080, 1180)] int width)

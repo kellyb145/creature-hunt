@@ -22,6 +22,8 @@ namespace CreatureHunt.Tests
             {
                 robot.Tick(now);
                 game.Tick(now, robot.Look, room.Surfaces);
+                while (game.TryTakeCue(out Cue cue))
+                    Assert.AreNotEqual(CueKind.Lost, cue.Kind, room.Name + ": nothing was wrong");
             }
             return game;
         }

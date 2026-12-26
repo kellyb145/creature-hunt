@@ -11,6 +11,7 @@ using UnityEditor.XR.ARKit;
 using UnityEditor.XR.Management;
 using UnityEditor.XR.Management.Metadata;
 using UnityEngine;
+using UnityEngine.iOS;
 using UnityEngine.XR.Management;
 
 namespace CreatureHunt.Editor
@@ -55,6 +56,16 @@ namespace CreatureHunt.Editor
             Debug.Log($"Creature Hunt {sha} exported to {output}");
         }
 
+        /// <summary>
+        /// The first swipe from an edge does nothing, as it would end the hunt. At the lower edge that works only while the line
+        /// there is shown.
+        /// </summary>
+        public static void DeferEdgeGestures()
+        {
+            PlayerSettings.iOS.deferSystemGesturesMode = SystemGestureDeferMode.All;
+            PlayerSettings.iOS.hideHomeButton = false;
+        }
+
         /// <summary>Puts every setting the iPad build depends on in one place, and is safe to run again.</summary>
         public static void Configure()
         {
@@ -74,6 +85,7 @@ namespace CreatureHunt.Editor
             PlayerSettings.allowedAutorotateToPortrait = false;
             PlayerSettings.allowedAutorotateToPortraitUpsideDown = false;
 
+            DeferEdgeGestures();
             RequireReportingOff();
             TurnOnArKit();
             AssetDatabase.SaveAssets();

@@ -70,20 +70,42 @@ namespace CreatureHunt.Tests
         public void The_approval_step_calls_a_grown_up_and_tells_what_to_do()
         {
             string text = VoiceLines.Text(VoiceLine.CheckArea);
-            foreach (string word in new[] { "Grown-up", "green", "yellow", "safe", "sum", "hold" })
+            foreach (string word in new[] { "Grown-up", "keep me up, facing the floor", "green", "yellow", "Block off", "safe", "sum" })
                 StringAssert.Contains(word, text);
         }
 
         [Test]
         public void What_is_said_before_an_approval_speaks_to_the_grown_up_and_sends_no_child_walking()
         {
-            foreach (VoiceLine line in new[] { VoiceLine.ScanFloor, VoiceLine.ScanSafe, VoiceLine.ScanMore, VoiceLine.ScanDone, VoiceLine.ScanLost, VoiceLine.FloorInDoubt, VoiceLine.CheckArea })
+            foreach (VoiceLine line in new[] { VoiceLine.ScanFloor, VoiceLine.ScanSafe, VoiceLine.ScanMore, VoiceLine.ScanDone, VoiceLine.ScanLost, VoiceLine.FloorInDoubt, VoiceLine.CheckArea, VoiceLine.HoldArea })
                 StringAssert.StartsWith("Grown-up, ", VoiceLines.Text(line), line.ToString());
-            foreach (VoiceLine line in new[] { VoiceLine.CallGrownUp, VoiceLine.GetGrownUp, VoiceLine.CameraOff })
+            foreach (VoiceLine line in new[] { VoiceLine.CallGrownUp, VoiceLine.CallAfterLoss, VoiceLine.CallAfterBreak, VoiceLine.GetGrownUp, VoiceLine.CameraOff })
                 StringAssert.Contains("stand still and call a grown-up", VoiceLines.Text(line), line.ToString());
             foreach (VoiceLine line in new[] { VoiceLine.Welcome, VoiceLine.LostLook })
                 foreach (string word in new[] { "go", "walk", "find", "come" })
                     CollectionAssert.DoesNotContain(VoiceLines.Text(line).ToLowerInvariant().Split(' ', '.', '!', ','), word, line.ToString());
+        }
+
+        [Test]
+        public void After_a_loss_the_same_call_also_says_why()
+        {
+            foreach ((VoiceLine line, string why) in new[] { (VoiceLine.CallAfterLoss, "I lost my place"), (VoiceLine.CallAfterBreak, "the game was interrupted") })
+            {
+                string text = VoiceLines.Text(line);
+                StringAssert.StartsWith("Please stand still and call a grown-up! Grown-up, " + why + ", so the room must be scanned again.", text);
+                StringAssert.EndsWith("Please solve the sum on the screen.", text);
+                Assert.IsTrue(VoiceLines.IsWarning(line) && VoiceLines.IsSafety(line), "it is a call like the other one");
+                // Whoever holds the iPad may be a child.
+                StringAssert.DoesNotContain("button", text);
+            }
+        }
+
+        // The queue gives a line 12 seconds. The slowest voice needs about 0.07 s for a letter.
+        [Test]
+        public void Every_line_is_over_before_the_queue_gives_it_up()
+        {
+            foreach (VoiceLine line in Enum.GetValues(typeof(VoiceLine)))
+                Assert.LessOrEqual(VoiceLines.Text(line, "cow").Length * 0.07, 12, line.ToString());
         }
 
         // A new creature needs a line in Species.cs, and nothing else.
